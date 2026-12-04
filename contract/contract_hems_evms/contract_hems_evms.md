@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.3 — 04.12.2026.**
+**Version: 0.4 — 04.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -57,6 +57,22 @@ erneut starten. Ein Profilwechsel oder eine Änderung zwischen positiven
 Sollwerten startet die Zeiten nicht neu. Beim Überschussladen gelten auch die
 Hoch- und Runterregelzeiten sowie die Schrittweiten. Notabschaltung, entzogene
 Freigabe und ungültige Rückmeldung führen unmittelbar zu einer Vorgabe von 0 W.
+
+## Maximale Ladeleistung (V1)
+
+Die kleinste gültige technische Obergrenze von Ladepunkt, Fahrzeug und aktueller
+Provider-Rückmeldung bestimmt die technisch zulässige Höchstleistung. Zusätzlich
+kann der Betreiber ein fachliches Maximum einstellen. Bei Ladepunktregelung gilt
+dafür ausschließlich der Wert des virtuellen HEMS-Ladepunkts (Wallboxprofil),
+bei Fahrzeugregelung der Wert des zugeordneten virtuellen EVMS-Fahrzeugplatzes
+(Fahrzeugprofil). Ist dieses optionale Feld leer, gilt die technische Höchstleistung.
+
+Bei 11 kW an der Wallbox und 8 kW am Auto beträgt das wirksame Maximum 8 kW,
+sofern die Rückmeldung diese Leistung erlaubt. Ein Limit von 6 kW im aktiven
+Profil senkt es auf 6 kW. Das Budget für „Schnell“ richtet sich nach diesem
+wirksamen Maximum. Liegt es unter der wirksamen Startschwelle, bleibt die
+Startvorgabe bei 0 W. Die Anforderungen des Watt-Ladeprotokolls an eine gültige
+Rückmeldung gelten bei beiden Profilen.
 
 ## Zulassung am Ladepunkt
 
