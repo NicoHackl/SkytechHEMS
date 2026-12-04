@@ -60,6 +60,11 @@ Zugang für bekannte Fahrzeuge und freier Modus sind separat wählbar.
 Die Geräteklasse und die Profilwahl sind Planungsstand.
 [Fachlicher Vertrag](../../contract/contract_hems_evms/contract_hems_evms.md).
 
+Für die geplante Wallbox-Klasse sind `input_number.ems_<prefix>_mindestlaufzeit_s`
+und `input_number.ems_<prefix>_mindestauszeit_s` am Ladepunkt vorgesehen.
+Die Startschwelle und der Beginn beider Zeiten sind im
+[HEMS–EVMS-Vertrag](../../contract/contract_hems_evms/contract_hems_evms.md#startschwelle-und-zeitschutz-der-geplanten-wallbox-klasse-v1) beschrieben.
+
 ## Wallbox ohne EVMS steuern
 
 - **Direkt in Ampere (Bestandsbetrieb).** Ein regelbares Gerät mit

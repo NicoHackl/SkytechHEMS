@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.2 — 26.11.2026.**
+**Version: 0.3 — 04.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -29,6 +29,34 @@ der wirksamen Werte und eine mögliche Übersteuerung je Vorgang sind offen.
 HEMS verteilt die Wattbudgets anhand der wirksamen Einstellungen. Der Befehlsweg
 bleibt HEMS → EVMS → Provider. Fahrzeug- und Hardwaregrenzen gelten bei beiden
 Regelungsquellen. Strom, Phasen und Gerätefreigabe setzt der Provider um.
+
+## Startschwelle und Zeitschutz der geplanten Wallbox-Klasse (V1)
+
+Für einen Ladestart muss das zugeteilte Wattbudget alle geltenden technischen
+Untergrenzen erreichen. Das technische Minimum ist der höchste Wert aus den
+anwendbaren Grenzen von Ladepunkt, Fahrzeug und aktueller Rückmeldung.
+Zusätzlich gilt die optionale fachliche Mindestleistung des aktiven Profils.
+Ist sie leer, genügt das technische Minimum. Ein Wert im inaktiven Profil hat
+keinen Einfluss. Freigabe, gültige Rückmeldung und nutzbare Obergrenze bleiben
+Voraussetzungen gemäß [Watt-Ladeprotokoll](charging_protocol.md).
+
+Beispiel mit 1,4 kW technischem Minimum am Ladepunkt und 2,3 kW am Fahrzeug:
+
+| Aktives Profil | Fachliche Mindestleistung | Start ab |
+|---|---:|---:|
+| Ladepunkt | 4 kW | 4 kW |
+| Fahrzeug | 2 kW | 2,3 kW |
+| Fahrzeug | leer | 2,3 kW |
+
+Mindestlaufzeit und Mindestauszeit gehören zum HEMS-Ladepunkt. Beim Wechsel
+des Sollwerts von 0 W auf eine zulässige Ladeleistung beginnt die Mindestlaufzeit.
+Während dieser Zeit darf HEMS bis zum technischen Minimum herunterregeln.
+Reguläres Pausieren ist nach Ablauf der Mindestlaufzeit möglich. Beim Wechsel
+auf 0 W beginnt die Mindestauszeit. Erst nach ihrem Ablauf darf die Ladung
+erneut starten. Ein Profilwechsel oder eine Änderung zwischen positiven
+Sollwerten startet die Zeiten nicht neu. Beim Überschussladen gelten auch die
+Hoch- und Runterregelzeiten sowie die Schrittweiten. Notabschaltung, entzogene
+Freigabe und ungültige Rückmeldung führen unmittelbar zu einer Vorgabe von 0 W.
 
 ## Zulassung am Ladepunkt
 

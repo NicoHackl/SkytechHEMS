@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 04.12.2026
+
+- Startschwelle und ladepunktgebundene Mindestzeiten für die geplante Wallbox-Klasse festgelegt.
+
 ### Dokumentation — 26.11.2026
 
 - Virtuellen Ladepunkt, geplante Wallbox-Klasse und Profilwahl beschrieben. Der Konfigurationsleitfaden erklärt die direkte Wallbox-Steuerung ohne EVMS.
