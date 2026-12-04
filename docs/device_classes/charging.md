@@ -62,7 +62,7 @@ Die Geräteklasse und die Profilwahl sind Planungsstand.
 
 Für die geplante Wallbox-Klasse sind `input_number.ems_<prefix>_mindestlaufzeit_s`
 und `input_number.ems_<prefix>_mindestauszeit_s` am Ladepunkt vorgesehen.
-Die Startschwelle und der Beginn beider Zeiten sind im
+Die Startschwelle, der Beginn beider Zeiten und die Ausnahme beim Wechsel auf „Schnell“ sind im
 [HEMS–EVMS-Vertrag](../../contract/contract_hems_evms/contract_hems_evms.md#startschwelle-und-zeitschutz-der-geplanten-wallbox-klasse-v1) beschrieben.
 
 Das optionale fachliche Maximum stammt aus dem gewählten Wallbox- oder Fahrzeugprofil.

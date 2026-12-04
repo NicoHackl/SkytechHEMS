@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.4 — 04.12.2026.**
+**Version: 0.5 — 04.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -52,8 +52,11 @@ Mindestlaufzeit und Mindestauszeit gehören zum HEMS-Ladepunkt. Beim Wechsel
 des Sollwerts von 0 W auf eine zulässige Ladeleistung beginnt die Mindestlaufzeit.
 Während dieser Zeit darf HEMS bis zum technischen Minimum herunterregeln.
 Reguläres Pausieren ist nach Ablauf der Mindestlaufzeit möglich. Beim Wechsel
-auf 0 W beginnt die Mindestauszeit. Erst nach ihrem Ablauf darf die Ladung
-erneut starten. Ein Profilwechsel oder eine Änderung zwischen positiven
+auf 0 W beginnt die Mindestauszeit. Im Ladeplan „Überschuss“ darf die Ladung
+nach ihrem Ablauf erneut starten. Beim Umschalten von „Überschuss“ auf „Schnell“
+darf HEMS den Start bereits während der laufenden Mindestauszeit anfordern.
+Ladefreigabe, gültige Rückmeldung, Leistungsgrenzen und technische Schutzzeiten
+der Wallbox gelten auch bei diesem Start. Ein Profilwechsel oder eine Änderung zwischen positiven
 Sollwerten startet die Zeiten nicht neu. Beim Überschussladen gelten auch die
 Hoch- und Runterregelzeiten sowie die Schrittweiten. Notabschaltung, entzogene
 Freigabe und ungültige Rückmeldung führen unmittelbar zu einer Vorgabe von 0 W.
