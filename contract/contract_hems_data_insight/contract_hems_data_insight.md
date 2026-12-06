@@ -2,7 +2,7 @@
 
 **Version:** 0.4
 
-**Status:** 0.3 in beiden Projekten implementiert; Erweiterung 0.4 (Zuteilungsrang) Entwurf auf beiden Seiten
+**Status:** 0.4 in beiden Projekten implementiert (06.12.2026, Unit-Tests; Datenbank-Integrationstest für 0.4 geschrieben, noch nicht gegen TimescaleDB gelaufen)
 
 **Stand:** 06.12.2026 (0.4 Zuteilungsrang für die EVMS-Herkunftssicht)
 
@@ -20,13 +20,13 @@ eigenen Repository.
 | **Bekannte Grenze** | Bewusst nicht gelöst; wird nicht als Zusage gelesen. |
 
 Jeder Abschnitt nennt seinen Status je Seite. Data Insight erfüllt diese Version mit den
-System-Migrationen `0003_hems_anbindung.sql` und `0004_hems_minuten.sql`, SkytechHEMS mit dem
+System-Migrationen `0003_hems_anbindung.sql`, `0004_hems_minuten.sql` und `0006_hems_rang.sql`, SkytechHEMS mit dem
 Data-Insight-Client (Phasen P4 und P5). Geprüft am 13.10.2026 mit einem Integrationstest des HEMS
 gegen eine von Data Insight migrierte Datenbank; 0.2 zusätzlich Ende-zu-Ende mit Live-Daten der
 Referenzanlage.
 
 **Änderung gegenüber 0.3:** Neue HEMS-eigene Reihe `hems.rang_<geraet>` mit Rolle
-`rang:<geraet>` (Entwurf). Grund: Die Herkunftssicht für Ladeenergie nach Vertrag
+`rang:<geraet>`. Grund: Die Herkunftssicht für Ladeenergie nach Vertrag
 EVMS–Data Insight braucht die tatsächliche Zuteilungsreihenfolge.
 
 **Änderung gegenüber 0.2:** Eigene Reihen `hems.*` kommen je Minute und werden von Data Insight
@@ -97,7 +97,7 @@ Home Assistant ── Zustände der Sensoren mit Quelle ha ───────
 **Status:** Data Insight implementiert · SkytechHEMS implementiert
 
 Data Insight stellt die Sicht `skytech.v_hems_vertrag` mit genau einer Zeile und der Spalte
-`version` (`text`) bereit; für diese Vertragsversion `0.3`. Das HEMS prüft sie bei jedem
+`version` (`text`) bereit; für diese Vertragsversion `0.4`. Das HEMS prüft sie bei jedem
 Verbindungsaufbau. Weicht sie von der Version ab, die das HEMS kennt, liest und schreibt es nichts
 und meldet die Abweichung in seinem Status.
 
@@ -209,7 +209,7 @@ Einheit nicht zu und meldet das in seinem Status. Alle Rollen ab `netz_leistung`
 | `nutzbar` | `hems` | speicher / energie | `hems.nutzbar_kwh` |
 | `reichweite` | `hems` | speicher / sonstiges | `hems.reichweite_h` |
 | `netzladen_zulaessig`, `netzladen_zulaessig:<geraet>` | `hems` | sonstiges / zustand | `hems.netzladen_zulaessig`, `hems.netzladen_zulaessig_<geraet>` |
-| `rang:<geraet>` | `hems` | sonstiges / sonstiges | `hems.rang_<geraet>`, Zuteilungsrang (seit 0.4, Entwurf) |
+| `rang:<geraet>` | `hems` | sonstiges / sonstiges | `hems.rang_<geraet>`, Zuteilungsrang ohne Einheit (seit 0.4) |
 
 Neue Rollen kommen mit einer neuen Vertragsversion dazu.
 
@@ -235,13 +235,14 @@ skytech.hems_messwerte_schreiben(sensor_id integer, zeiten timestamptz[],
     nachdem Data Insight eine Lücke aus dem HA-Verlauf nachgeladen hat).
   - `hems.nutzbar_kwh`, `hems.reichweite_h`, `hems.netzladen_zulaessig*`: der Momentanwert des
     Auswertungstakts (60 s) zum Minutenbeginn.
-- `hems.rang_<geraet>` (seit 0.4, **Entwurf**, auf keiner Seite implementiert): Rang des
+- `hems.rang_<geraet>` (seit 0.4): Rang des
   Geräts in der tatsächlichen Zuteilungsreihenfolge des letzten Regelzyklus vor dem
   Minutenbeginn, ganzzahlig ab `1`, je Minute eindeutig. Er bildet Priorität,
   Reihenfolge der Geräteliste bei gleicher Priorität, Ladepriorität der Speicher,
   wirksames Profil und die vorrangige Reservierung einer Wallbox auf „Schnell“ ab.
   Für Speicher gilt der Rang der Ladung. Ein Gerät ohne Zuteilung im Zyklus
-  (inaktiv, ausgeschaltet, Notabschaltung) erhält keinen Wert.
+  (nicht freigegeben, nicht regelbar, ausgeschaltet, Notabschaltung) erhält keinen Wert.
+  Eine Wallbox auf „Schnell“ hat auch ohne Überschuss einen Rang.
 - **Keine Fortführung:** Ein Rohwert einer Reihe mit Quelle `hems` gilt genau für seine Minute.
   Fehlt ein Wert, gibt es für diese Minute keinen Minutenwert – eine Lücke, keine Konstante.
   Sensoren mit Quelle `ha` führt Data Insight wie bisher fort, bis der nächste Wert kommt.
@@ -339,5 +340,5 @@ jede Schreibverbindung von Data Insight zum HEMS.
 
 | Seite | Stellen |
 |---|---|
-| Skytech Data Insight | `app/sql/0003_hems_anbindung.sql` (Schema, Funktionen, Sichten, Rechte, Aufbewahrung), `app/sql/0004_hems_minuten.sql` (Sicht `v_hems_rolle_1min`, Zählerkennzeichen, Vertragsversion 0.3, Bereinigung fortgeführter Minuten), `app/minute_values.py` (keine Fortführung für `hems.*`), `rootfs/usr/share/skytech/bootstrap.sql` und `bootstrap_skytech.sql` (Rolle), `templates/pg_hba.conf` (Netz), `app/access_service.py` (Zugang `hems`), `app/sensor_service.py`, `app/main.py`, `app/mcp_tools.py` (Sperre, `409`), `app/collector.py` (keine HA-Werte für `hems.*`, Nachrechnen), Seiten „Sensoren“, „Sensor“, „Zugänge“, „Protokoll“; Tests in `tests/test_db_integration.py` |
-| SkytechHEMS | `app/insight_client.py` (einzige Stelle mit Datenbankzugriff, Vertragsversion), `app/tariff/insight_sync.py` (Rollen, Austausch, Läufe, Grundlast, eigene Reihen), `app/tariff/load_forecast.py` (Verbrauchsprognose `profil_v1`), `app/tariff/analysis.py` (Reichweite, Kennzahlen, Netzlade-Freigabe), `app/main.py` (Takt, Host über Supervisor `GET /addons`), `app/configuration.py` und `app/config_service.py` (Optionen `insight_*`, Netzanschluss und Zähler, Passwort nie an die Oberfläche), Bereich „Dynamischer Strompreis“; Tests in `tests/test_insight.py` und `tests/test_tariff_p5.py` |
+| Skytech Data Insight | `app/sql/0003_hems_anbindung.sql` (Schema, Funktionen, Sichten, Rechte, Aufbewahrung), `app/sql/0004_hems_minuten.sql` (Sicht `v_hems_rolle_1min`, Zählerkennzeichen, Bereinigung fortgeführter Minuten), `app/sql/0006_hems_rang.sql` (Vertragsversion 0.4), `app/minute_values.py` (keine Fortführung für `hems.*`), `rootfs/usr/share/skytech/bootstrap.sql` und `bootstrap_skytech.sql` (Rolle), `templates/pg_hba.conf` (Netz), `app/access_service.py` (Zugang `hems`), `app/sensor_service.py`, `app/main.py`, `app/mcp_tools.py` (Sperre, `409`), `app/collector.py` (keine HA-Werte für `hems.*`, Nachrechnen), Seiten „Sensoren“, „Sensor“, „Zugänge“, „Protokoll“; Tests in `tests/test_db_integration.py` |
+| SkytechHEMS | `app/insight_client.py` (einzige Stelle mit Datenbankzugriff, Vertragsversion), `app/tariff/insight_sync.py` (Rollen, Austausch, Läufe, Grundlast, eigene Reihen einschließlich Rang), `app/ems/controller.py` (Zuteilungsrang je Zyklus), `app/tariff/load_forecast.py` (Verbrauchsprognose `profil_v1`), `app/tariff/analysis.py` (Reichweite, Kennzahlen, Netzlade-Freigabe), `app/main.py` (Takt, Host über Supervisor `GET /addons`), `app/configuration.py` und `app/config_service.py` (Optionen `insight_*`, Netzanschluss und Zähler, Passwort nie an die Oberfläche), Bereich „Dynamischer Strompreis“; Tests in `tests/test_insight.py` und `tests/test_tariff_p5.py` |

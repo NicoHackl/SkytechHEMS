@@ -382,7 +382,8 @@ Das Modul liest im eigenen Minutentakt den Zustand, den der Regelzyklus ohnehin 
 keine eigene HA-Abfrage aus. Ist dieser Zustand älter als 5 min, gilt nichts als aktuell.
 
 **Speicherung in Skytech Data Insight (Phase P4).** Schnittstelle:
-[Vertrag](../contract/contract_hems_data_insight/contract_hems_data_insight.md) Version 0.3.
+[Vertrag](../contract/contract_hems_data_insight/contract_hems_data_insight.md) Version 0.4
+(seit 06.12.2026 zusätzlich der Zuteilungsrang `hems.rang_<geraet>` je Gerät).
 
 | Option | Typ | Default | Bedeutung |
 |---|---|---|---|

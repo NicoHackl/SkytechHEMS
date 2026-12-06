@@ -6,6 +6,7 @@ bestehen, damit interner Zustand (z. B. BinaryDevice._off_since_ts) zwischen
 Aufrufen erhalten bleibt, ohne HA-Helfer-Entitäten zu benötigen.
 """
 
+import collections
 import datetime
 import logging
 import time
@@ -246,6 +247,10 @@ class EMSController:
         self._residual_formula_code = residual_formula_code or ""
         self._battery_residual_formula_variables = battery_residual_formula_variables or []
         self._battery_residual_formula_code = battery_residual_formula_code or ""
+        # Zuteilungsrang je Zyklus mit Zeitstempel (Vertrag HEMS–Data Insight 0.4).
+        # Kurz gepuffert, damit je Minute der Rang des letzten Zyklus VOR dem
+        # Minutenbeginn geschrieben werden kann.
+        self._rank_history: collections.deque = collections.deque(maxlen=400)
         log.info("EMSController bereit – %d Geräte registriert, Überschuss-Sensor='%s', "
                  "Hausleistungsbilanz='%s', Speicher im Überschuss-Sensor=%s, "
                  "Mindestleistung=%s.",
@@ -295,6 +300,34 @@ class EMSController:
                 entry.update(d.interface_fields(leistung_w, active, write_failed))
             values[d.entity_prefix] = entry
         return values
+
+    def allocation_ranks(self, now_ts: float) -> Dict[str, int]:
+        """Tatsächliche Bedienreihenfolge dieses Zyklus, Rang ab 1 je Geräte-ID.
+
+        Wallboxen auf „Schnell“ zuerst (untereinander nach Priorität und Liste),
+        danach alle übrigen nach Priorität und Geräteliste – wie Schritt 6 und 9.
+        Für Speicher gilt die Ladepriorität. Geräte ohne Zuteilung im Zyklus
+        (inaktiv, nicht freigegeben) erhalten keinen Rang.
+        """
+        ordered = sorted(self._devices, key=lambda d: d.priority)
+        fast = [d for d in ordered if isinstance(d, WallboxDevice) and d.fast_plan_active]
+        rest = [d for d in ordered if d not in fast and d.eligible and d.runtime_active]
+        ranks = {d.id: rank for rank, d in enumerate(fast + rest, start=1)}
+        self._rank_history.append((now_ts, ranks))
+        return ranks
+
+    def ranks_before(self, moment_ts: float) -> Optional[Dict[str, int]]:
+        """Rang des letzten Zyklus vor `moment_ts`; None, wenn keiner bekannt ist."""
+        found: Optional[Dict[str, int]] = None
+        for ts, ranks in self._rank_history:
+            if ts >= moment_ts:
+                break
+            found = ranks
+        return found
+
+    def note_no_allocation(self, now_ts: float) -> None:
+        """Zyklus ohne Zuteilung (Notabschaltung): kein Gerät hat einen Rang."""
+        self._rank_history.append((now_ts, {}))
 
     def restore_battery_latches(self, latches: Dict[str, bool]) -> None:
         """Übernimmt gespeicherte Sperren. Unbekannte IDs (umbenannte oder
@@ -666,6 +699,8 @@ class EMSController:
         for device in self._devices:
             device.calculate_ramp()
 
+        ranks = self.allocation_ranks(now_ts)
+
         # ── 12. Debug-Logging ───────────────────────────────────────────
         if debug_output:
             self._log_cycle(binary_devices, pool_w, binary_immediate_off, now_ts)
@@ -719,6 +754,8 @@ class EMSController:
             # entity_diagnostics je Gerät.
             "global_entity_diagnostics": global_diagnostics,
             "timestamp":             now_dt,
+            # Zuteilungsrang je Gerät (Vertrag HEMS–Data Insight 0.4).
+            "zuteilungsrang":        ranks,
         }
 
         return {"status": status, "write_ops": write_ops}

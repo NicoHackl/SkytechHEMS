@@ -358,3 +358,34 @@ def test_neustart_bei_laufender_ladung_stoppt_und_startet_mindestauszeit(monkeyp
     steht = {**wb_helpers(**extra), 'sensor.s': 3000}
     run.ctrl.run_cycle(_restart_snapshot(run, steht, start))
     assert run.ctrl.charging_interface_values()[P]['grund'] == 'mindestauszeit'
+
+
+# ---------------------------------------------------------------------------
+# Zuteilungsrang (Vertrag HEMS–Data Insight 0.4)
+# ---------------------------------------------------------------------------
+
+def test_rang_schnell_zuerst_dann_prioritaet_und_liste(monkeypatch):
+    heizstab = {'name': 'heizstab', 'class': 'controllable', 'allowed_modes': 'manuell',
+                'actual_power_entity': 'sensor.heizstab_ist', **CTRL_FALLBACKS}
+    run = Run(monkeypatch, [heizstab, wb_config('wb'), wb_config('wb2')])
+    states = {**wb_helpers('wb', prio=5, plan='Schnell'), **wb_helpers('wb2', prio=1),
+              **_controllable_w('heizstab', prio=1, min_w=0, max_w=3000),
+              'input_select.ems_heizstab_modus': 'manuell', 'sensor.heizstab_ist': 0,
+              'sensor.s': 2000}
+    feedback = {'wb': {}, 'wb2': {}}
+    run.cycle(states, feedback=feedback)
+    result = run.cycle(states, feedback=feedback, at=1060)
+    # Schnell trotz Prio 5 zuerst; heizstab und wb2 gleich priorisiert → Geräteliste.
+    assert result['status']['zuteilungsrang'] == {'wb': 1, 'heizstab': 2, 'wb2': 3}
+    assert run.ctrl.ranks_before(1060.5) == {'wb': 1, 'heizstab': 2, 'wb2': 3}
+    assert run.ctrl.ranks_before(1060.0) != result['status']['zuteilungsrang']
+
+
+def test_rang_ohne_freigabe_und_bei_notabschaltung_leer(monkeypatch):
+    run = Run(monkeypatch, [wb_config()])
+    states = {**wb_helpers(**{f'input_boolean.ems_{P}_freigabe': 'off'}), 'sensor.s': 3000}
+    run.cycle(states)
+    assert run.cycle(states, at=1010)['status']['zuteilungsrang'] == {}
+    run.ctrl.note_no_allocation(1020)
+    assert run.ctrl.ranks_before(1030) == {}
+    assert run.ctrl.ranks_before(0) is None

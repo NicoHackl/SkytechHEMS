@@ -1,6 +1,6 @@
 # Umsetzungsplan: Geräteklasse Wallbox (V1)
 
-**Stand: 06.12.2026. Status: 1a bis 1c implementiert und softwaregetestet (D-073), 1d offen.**
+**Stand: 06.12.2026. Status: 1a bis 1d implementiert und softwaregetestet (D-073); DB-Integrationstest für 1d offen.**
 Referenz der umgesetzten Klasse: [docs/device_classes/wallbox.md](../../docs/device_classes/wallbox.md).
 
 ## Zweck und Arbeitsauftrag
@@ -184,7 +184,7 @@ Klasse „Wallbox“ im Geräteformular (Anbindung, Grenzen, Rampen, Mindestzeit
 Statusseite mit Profil, Plan, Zugang und Quelle, Steuerungsseite mit internen Ersatzwerten.
 Hell/Dunkel, 375 px, Bundle mit committen.
 
-### 1d Zuteilungsrang
+### 1d Zuteilungsrang — erledigt 06.12.2026
 
 Rangreihe im Insight-Modul, verwaltete Sensoren `hems.rang_<geraet>`, Rollenabgleich,
 Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.

@@ -236,6 +236,13 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
                           "h", source="hems"))
     specs.append(RoleSpec("netzladen_zulaessig", "hems.netzladen_zulaessig", "HEMS Netzladen zulässig",
                           "sonstiges", "zustand", None, source="hems"))
+    # Zuteilungsrang je Gerät (seit 0.4) – für die Herkunftssicht der Ladeenergie.
+    for device in devices:
+        name = device.get("name") or ""
+        if _ROLE_SUFFIX_RE.match(name):
+            specs.append(RoleSpec(f"rang:{name}", f"hems.rang_{name}",
+                                  f"HEMS {device.get('label') or name} Zuteilungsrang",
+                                  "sonstiges", "sonstiges", None, source="hems"))
     for device in batteries:
         specs.append(RoleSpec(f"netzladen_zulaessig:{device['name']}", f"hems.netzladen_zulaessig_{device['name']}",
                               f"HEMS {device.get('label') or device['name']} Netzladen zulässig",
@@ -350,12 +357,18 @@ class InsightSync:
             log.warning("Data Insight: %s", exc)
         return self.status.as_dict()
 
-    async def record(self, now: datetime, analysis: Dict[str, Any]) -> Dict[str, Any]:
-        """Eigene Reihen je Minute und Auswertungslauf schreiben. Wirft nie."""
+    async def record(self, now: datetime, analysis: Dict[str, Any],
+                     ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None
+                     ) -> Dict[str, Any]:
+        """Eigene Reihen je Minute und Auswertungslauf schreiben. Wirft nie.
+
+        `ranks_before(ts)` liefert den Zuteilungsrang des letzten Regelzyklus vor
+        `ts` (Vertrag 0.4); ohne ihn entfällt die Rangreihe.
+        """
         if not self.status.konfiguriert or not self.status.verbunden or self.client is None:
             return self.status.as_dict()
         try:
-            await self._record_series(now, analysis)
+            await self._record_series(now, analysis, ranks_before)
             await self._write_analysis_run(now, analysis)
         except InsightError as exc:
             self.status.verbunden, self.status.grund = False, str(exc)
@@ -546,13 +559,19 @@ class InsightSync:
         self._runs_this_tick = True
         self.status.letzter_verbrauchslauf = format_berlin(now, with_seconds=True)
 
-    async def _record_series(self, now: datetime, analysis: Dict[str, Any]) -> None:
-        """Momentanwert je Takt (60 s) zum Minutenbeginn (Vertrag 0.3); fehlende Takte bleiben Lücken."""
+    async def _record_series(self, now: datetime, analysis: Dict[str, Any],
+                             ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None
+                             ) -> None:
+        """Momentanwert je Takt (60 s) zum Minutenbeginn (Vertrag 0.4); fehlende Takte bleiben Lücken."""
         minute = _floor_minute(now)
         if minute == self._last_series_minute:
             return
         assert self.client is not None
-        for role, value in series_samples(analysis).items():
+        samples = series_samples(analysis)
+        ranks = ranks_before(minute.timestamp()) if ranks_before is not None else None
+        for rank_device, rank in (ranks or {}).items():
+            samples[f"rang:{rank_device}"] = float(rank)
+        for role, value in samples.items():
             sensor_id = self._role_ids.get(role)
             if sensor_id is not None and value is not None:
                 await self.client.write_values(sensor_id, [minute], [round(float(value), 3)])

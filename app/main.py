@@ -767,6 +767,7 @@ class HEMSApp:
             self._last_states = states
             self._last_states_at = time.monotonic()
             if await self._emergency_cycle(states):
+                self.ems.note_no_allocation(time.time())
                 # Auch während der Notabschaltung lebt das HEMS: die Provider
                 # setzen dann die vom HEMS genullten Helfer um. Gemessen wurde in
                 # diesem Zyklus nicht – deshalb ohne Istwerte.
@@ -853,7 +854,8 @@ class HEMSApp:
                 now, cycle_status=self._last_status, devices=self._tariff_devices, states=self._last_states,
                 price=self.tariff.price, pv=self.tariff.pv_curve, load=self.insight.load_forecast,
                 load_reason=self.insight.load_reason))
-            status["insight"] = await self.insight.record(now, status)
+            status["insight"] = await self.insight.record(
+                now, status, ranks_before=self.ems.ranks_before)
             await self._tariff_publisher.publish(self.ha, status, self._last_states)
         except Exception as exc:
             log.error("Dynamischer Strompreis: Auswertung fehlgeschlagen: %s", exc, exc_info=True)

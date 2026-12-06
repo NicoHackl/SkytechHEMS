@@ -212,7 +212,10 @@ Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbind
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
 **Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern, Fahrzeugwerte und Oberfläche
-sind implementiert. Der Zuteilungsrang für Data Insight (1d) fehlt. Die Darstellung bei 375 px
+sind implementiert, ebenso der Zuteilungsrang für Data Insight (Vertrag 0.4; der
+Integrationstest gegen eine echte TimescaleDB ist geschrieben, aber noch nicht gelaufen). HEMS
+und Data Insight müssen gemeinsam aktualisiert werden: das HEMS verlangt jetzt genau Version
+0.4. Die Darstellung bei 375 px
 wurde nur bis etwa 500 px Breite geprüft (Headless-Grenze). Ein Neustart des Add-ons stoppt eine laufende Ladung einmal (erste
 Rückmeldung ist kein Lebenszeichen); im Plan „Überschuss“ folgt dann die Mindestauszeit.
 Die Fahrzeugpriorität ersetzt unter Energy Pilot den Prioritätsvorschlag; die Frage ist

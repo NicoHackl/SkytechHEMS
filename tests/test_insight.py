@@ -64,7 +64,10 @@ def test_roles_for_reference_installation():
         "speicher_soc:e3dc_speicher", "speicher_leistung:e3dc_speicher", "grundlast",
         "nutzbar", "reichweite", "netzladen_zulaessig",
         "netzladen_zulaessig:acspeicher1", "netzladen_zulaessig:e3dc_speicher",
+        *(f"rang:{device['name']}" for device in DEVICES),
     }
+    assert roles["rang:heizstab"].entity_id == "hems.rang_heizstab"
+    assert roles["rang:heizstab"].source == "hems" and roles["rang:heizstab"].unit is None
     assert roles["hausverbrauch"].unit == "W" and roles["pv_ist"].unit is None
     assert roles["grundlast"].entity_id == "hems.grundlast_w" and roles["grundlast"].source == "hems"
     assert roles["speicher_soc:e3dc_speicher"].quantity == "ladezustand"
@@ -225,7 +228,7 @@ def test_sync_reconciles_roles_and_swaps_sensors():
     price = parse_price_curve(price_state(), "auto", NOW)
     status = asyncio.run(sync.tick(NOW, STATES, price, None, {}))
     client = sync.client
-    assert status["verbunden"] and status["grund"] is None and len(status["rollen"]) == 18
+    assert status["verbunden"] and status["grund"] is None and len(status["rollen"]) == 18 + len(DEVICES)
     assert client.assignments["hausverbrauch"][1] == "sensor.haus"
     assert [run["kind"] for run in client.runs] == ["preis"]
     # Gleiche Kurve: kein zweiter Lauf.
@@ -508,3 +511,27 @@ def test_integration_against_data_insight_database():
 def analyse_for_integration():
     return {"speicher": {"nutzbar_kwh": 2.5}, "kennzahlen": {},
             "netzladen": {"zulaessig": False, "je_speicher": []}}
+
+
+def test_rang_wird_je_minute_aus_dem_zyklus_davor_geschrieben():
+    """Vertrag 0.4: Rang des letzten Regelzyklus vor dem Minutenbeginn, ohne Rang keine Zeile."""
+    sync, _ = _sync()
+    asyncio.run(sync.tick(NOW, STATES, None, None, {}))
+    sync.status.verbunden = True
+    client = sync.client
+    ids = {role: sensor_id for role, sensor_id in sync._role_ids.items()}
+    minute = NOW.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    seen = []
+
+    def ranks_before(ts):
+        seen.append(ts)
+        return {"heizstab": 2, "wallbox_1": 1}
+
+    client.values.clear()
+    asyncio.run(sync.record(minute + timedelta(seconds=20), analyse_for_integration(),
+                            ranks_before=ranks_before))
+    assert seen == [minute.timestamp()]
+    written = {sensor_id: (times, values) for sensor_id, times, values in client.values}
+    assert written[ids["rang:wallbox_1"]] == ([minute], [1.0])
+    assert written[ids["rang:heizstab"]] == ([minute], [2.0])
+    assert ids["rang:heizlufter_1"] not in written
