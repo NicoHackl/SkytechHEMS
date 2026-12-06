@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Ampere-Umrechnung)
+
+- Wallbox-Klasse: Umrechnung Watt → Strom/Phasen und Istleistung liegt beim Wallbox-Provider (offener Punkt dort).
+
 ### Dokumentation — 06.12.2026 (Wallbox-Klasse geplant)
 
 - Umsetzungsplan für die Geräteklasse `wallbox` (Ladepläne, Schnell-Reservierung, Mindestzeiten, Profil, Zuteilungsrang). HEMS-EVMS-Vertrag 0.12: Fahrzeugwerte über Protokollfelder, Regelmodus hat Vorrang, Speicherdeckung bei „Schnell“ mit `ems_<prefix>_schnell_aus_speicher_decken`, kein Zwang. Gemeinsam mit Skytech-EVMS.

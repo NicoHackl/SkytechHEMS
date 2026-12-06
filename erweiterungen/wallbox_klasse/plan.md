@@ -219,3 +219,4 @@ Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.
 - Genaue Feldnamen in `ladeziele` und `sensor.evms_schnittstelle` (Schritte 1a/1b).
 - Einbindung in den Energy Pilot (zurückgestellt, EVMS F-08).
 - Hardwareverhalten der go-e (EVMS F-11 und Hardwareliste).
+- Umrechnung Watt → Strom/Phasen und Ermittlung der Istleistung: offener Punkt beim Wallbox-Provider; das HEMS rechnet bei der Wallbox-Klasse keine Ampere.
