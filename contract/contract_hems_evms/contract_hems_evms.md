@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.5 — 04.12.2026.**
+**Version: 0.6 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -29,6 +29,28 @@ der wirksamen Werte und eine mögliche Übersteuerung je Vorgang sind offen.
 HEMS verteilt die Wattbudgets anhand der wirksamen Einstellungen. Der Befehlsweg
 bleibt HEMS → EVMS → Provider. Fahrzeug- und Hardwaregrenzen gelten bei beiden
 Regelungsquellen. Strom, Phasen und Gerätefreigabe setzt der Provider um.
+
+## Ladepläne der geplanten Wallbox-Klasse (V1)
+
+**Überschuss.** HEMS teilt den verfügbaren PV-Überschuss nach der Priorität des
+aktiven Profils zu. Der Plan benötigt weder Energiemenge noch Reichweite oder
+Abfahrtszeit. Sinkt die PV-Leistung, können Zeitschutz und Abregelrampe bis zum
+nächsten zulässigen Abregeln oder Pausieren vorübergehend Netzbezug bewirken.
+
+**Schnell.** Das wirksame Maximum ist die angeforderte Zielleistung. HEMS
+reserviert sie vorrangig für den freigegebenen Ladepunkt. Fehlende PV-Leistung
+darf das Netz liefern. Nur der verbleibende Überschuss steht für die Verteilung
+an weitere Verbraucher zur Verfügung. Der Prioritätshelfer behält seinen Wert.
+Bei 13 kW verfügbarem Überschuss und 11 kW wirksamem Soll bleiben 2 kW für
+andere Verbraucher, auch wenn der Provider nur 7 kW Istleistung meldet.
+
+Beim Wechsel von „Überschuss“ auf „Schnell“ entfällt die Wartezeit auf das Ende
+der HEMS-Mindestauszeit. Offen ist die Hochregelrampe: Soll bei laufender Ladung
+der Sollwert im nächsten Zyklus von 3 auf 8 kW springen oder in Schritten steigen?
+Auch die Rückkehr von „Schnell“ in die Überschussverteilung ist noch zu spezifizieren.
+
+„Optimiert“ mit Energie-, Reichweiten- und Zeitvorgaben sowie dynamischen
+Tarifen ist für eine spätere Version zurückgestellt.
 
 ## Startschwelle und Zeitschutz der geplanten Wallbox-Klasse (V1)
 

@@ -1,6 +1,6 @@
 # Wallbox-Ladeziele in Watt
 
-**Stand: 26.11.2026. Die Watt-Anbindung im HEMS ist implementiert und softwaregetestet.
+**Stand: 06.12.2026. Die Watt-Anbindung im HEMS ist implementiert und softwaregetestet.
 EVMS, Watt-Umsetzung im Provider und Hardwareabnahme stehen aus.**
 
 Ein Ladeziel verwendet heute `class: controllable`, `output_unit: watt` und eine explizite
@@ -67,6 +67,30 @@ Die Startschwelle, der Beginn beider Zeiten und die Ausnahme beim Wechsel auf �
 
 Das optionale fachliche Maximum stammt aus dem gewählten Wallbox- oder Fahrzeugprofil.
 [Maximale Ladeleistung](../../contract/contract_hems_evms/contract_hems_evms.md#maximale-ladeleistung-v1).
+
+## HEMS-Arbeit bis zur V1-Abnahme
+
+Ziel ist eine bedienbare Wallbox-Klasse mit „Überschuss“ und „Schnell“ auf dem
+gewählten Befehlsweg. Die vorhandene Watt-Anbindung liefert dafür Rückmeldung
+und Zuordnungsbestätigung. Profilwahl und V1-Ladepläne sind noch umzusetzen.
+Die [vereinbarten Ladepläne](../../contract/contract_hems_evms/contract_hems_evms.md#ladepläne-der-geplanten-wallbox-klasse-v1)
+beschreiben die Reservierung und den zurückgestellten Modus „Optimiert“.
+
+1. Mit dem Betreiber klären, wie der Sollwert bei laufender Ladung beim Wechsel
+   auf „Schnell“ steigt und beim Rückwechsel sinkt. Die Ausnahme von der
+   Mindestauszeit bei stehendem Auto ist bereits entschieden.
+2. Helfer je Profil, Einheiten, Standardwerte, Verhalten bei fehlendem Wert,
+   Anzeige der wirksamen Quelle und einmalige Bedienung je Vorgang festlegen.
+   Mit EVMS die Übergabe der wirksamen Werte und die Auswahl der Anschlüsse vereinbaren.
+3. Konfiguration, Zuteilung und Zustandsanzeige implementieren. Beim Profilwechsel
+   müssen technische Grenzen und Ladepunkttimer weiter gelten. Beim Wechsel des
+   Fahrzeugs muss die alte positive Zuordnungsbestätigung verfallen.
+4. Abnahmefälle prüfen: 13 kW Überschuss bei 11 kW Schnelllade-Soll und 7 kW
+   Ist lassen 2 kW für andere Verbraucher. Ein Maximum unter der Startschwelle
+   ergibt 0 W. Ohne EVMS funktionieren die vorgesehenen direkten Wege mit den
+   Ladepunktwerten. Vor der Migration den bisherigen Ampere-Betrieb separat prüfen.
+
+[Gemeinsamer V1-Plan](https://github.com/NicoHackl/Skytech-EVMS/blob/agent/main/docs/umsetzungsplan.md)
 
 ## Wallbox ohne EVMS steuern
 

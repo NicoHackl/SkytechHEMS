@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026
+
+- V1-Ladepläne, Sollwertreservierung und offene Entscheidungen zum Planwechsel mit Abnahmefällen dokumentiert.
+
 ### Dokumentation — 04.12.2026
 
 - Ausnahme von der Mindestauszeit beim Wechsel von „Überschuss“ auf „Schnell“ im V1-Plan festgelegt.
