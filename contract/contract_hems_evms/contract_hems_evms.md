@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.10 — 06.12.2026.**
+**Version: 0.11 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -37,6 +37,13 @@ Priorität folgen der Profilwahl. Technische Grenzen und Freigabe gelten immer.
 | Technisches Minimum in W, 0 = kein Minimum | immer | `input_number.ems_<prefix>_min_technisch_w` | `input_number.evms_fahrzeugN_min_technisch_w` |
 | Technisches Maximum in W, 0 = keine Leistung | immer | `input_number.ems_<prefix>_max_technisch_w` | `input_number.evms_fahrzeugN_max_technisch_w` |
 | Ladefreigabe | immer | `input_boolean.ems_<prefix>_freigabe` | `input_boolean.evms_fahrzeugN_freigabe` |
+
+Profilwahl und Zugang sind Helfer des HEMS-Ladepunkts:
+`input_select.ems_<prefix>_profil` mit „Ladepunkt“ oder „Fahrzeug“ und
+`input_select.ems_<prefix>_zugang` mit „Nur bekannte Fahrzeuge“ oder „Frei“.
+Ersatzwerte nach HEMS D-061 sind „Ladepunkt“ und „Nur bekannte Fahrzeuge“.
+EVMS liest den wirksamen Zugang aus `sensor.hems_schnittstelle` und entscheidet
+danach über die Zulassung.
 
 Die technischen Ladepunkthelfer entsprechen denen des regelbaren Verbrauchers
 (Heizstab) mit den Add-on-Feldern `technical_minimum` und `technical_maximum` als

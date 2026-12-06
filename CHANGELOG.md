@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Profil und Zugang)
+
+- HEMS-EVMS-Vertrag 0.11: Helfer `ems_<prefix>_profil` und `ems_<prefix>_zugang` am Ladepunkt; der wirksame Zugang wird in `sensor.hems_schnittstelle` veröffentlicht. Gemeinsam mit Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (technische Grenzen)
 
 - HEMS-EVMS-Vertrag 0.10: Die geplante Wallbox-Klasse nutzt technisches Minimum und Maximum wie der Heizstab, ergänzt um Fahrzeuggrenzen; fachliche Grenzen je Profil folgen optional später. Gemeinsam mit Skytech-EVMS.
