@@ -1,10 +1,10 @@
 # Vertrag: SkytechHEMS ↔ Skytech Data Insight
 
-**Version:** 0.3
+**Version:** 0.4
 
-**Status:** In beiden Projekten implementiert
+**Status:** 0.3 in beiden Projekten implementiert; Erweiterung 0.4 (Zuteilungsrang) Entwurf auf beiden Seiten
 
-**Stand:** 13.10.2026 (0.3 mit Präzisierung zu Neustarts)
+**Stand:** 06.12.2026 (0.4 Zuteilungsrang für die EVMS-Herkunftssicht)
 
 **Grundlage:** SkytechHEMS D-065 (`docs/adr/D-065-preis-und-prognosemodul.md`, Preis- und
 Prognosemodul für den dynamischen Strompreis) und Skytech Data Insight D-027
@@ -24,6 +24,10 @@ System-Migrationen `0003_hems_anbindung.sql` und `0004_hems_minuten.sql`, Skytec
 Data-Insight-Client (Phasen P4 und P5). Geprüft am 13.10.2026 mit einem Integrationstest des HEMS
 gegen eine von Data Insight migrierte Datenbank; 0.2 zusätzlich Ende-zu-Ende mit Live-Daten der
 Referenzanlage.
+
+**Änderung gegenüber 0.3:** Neue HEMS-eigene Reihe `hems.rang_<geraet>` mit Rolle
+`rang:<geraet>` (Entwurf). Grund: Die Herkunftssicht für Ladeenergie nach Vertrag
+EVMS–Data Insight braucht die tatsächliche Zuteilungsreihenfolge.
 
 **Änderung gegenüber 0.2:** Eigene Reihen `hems.*` kommen je Minute und werden von Data Insight
 nicht mehr fortgeführt; Grund: Unter 0.2 führte Data Insight den einzigen Grundlast-Wert als
@@ -205,6 +209,7 @@ Einheit nicht zu und meldet das in seinem Status. Alle Rollen ab `netz_leistung`
 | `nutzbar` | `hems` | speicher / energie | `hems.nutzbar_kwh` |
 | `reichweite` | `hems` | speicher / sonstiges | `hems.reichweite_h` |
 | `netzladen_zulaessig`, `netzladen_zulaessig:<geraet>` | `hems` | sonstiges / zustand | `hems.netzladen_zulaessig`, `hems.netzladen_zulaessig_<geraet>` |
+| `rang:<geraet>` | `hems` | sonstiges / sonstiges | `hems.rang_<geraet>`, Zuteilungsrang (seit 0.4, Entwurf) |
 
 Neue Rollen kommen mit einer neuen Vertragsversion dazu.
 
@@ -230,6 +235,13 @@ skytech.hems_messwerte_schreiben(sensor_id integer, zeiten timestamptz[],
     nachdem Data Insight eine Lücke aus dem HA-Verlauf nachgeladen hat).
   - `hems.nutzbar_kwh`, `hems.reichweite_h`, `hems.netzladen_zulaessig*`: der Momentanwert des
     Auswertungstakts (60 s) zum Minutenbeginn.
+- `hems.rang_<geraet>` (seit 0.4, **Entwurf**, auf keiner Seite implementiert): Rang des
+  Geräts in der tatsächlichen Zuteilungsreihenfolge des letzten Regelzyklus vor dem
+  Minutenbeginn, ganzzahlig ab `1`, je Minute eindeutig. Er bildet Priorität,
+  Reihenfolge der Geräteliste bei gleicher Priorität, Ladepriorität der Speicher,
+  wirksames Profil und die vorrangige Reservierung einer Wallbox auf „Schnell“ ab.
+  Für Speicher gilt der Rang der Ladung. Ein Gerät ohne Zuteilung im Zyklus
+  (inaktiv, ausgeschaltet, Notabschaltung) erhält keinen Wert.
 - **Keine Fortführung:** Ein Rohwert einer Reihe mit Quelle `hems` gilt genau für seine Minute.
   Fehlt ein Wert, gibt es für diese Minute keinen Minutenwert – eine Lücke, keine Konstante.
   Sensoren mit Quelle `ha` führt Data Insight wie bisher fort, bis der nächste Wert kommt.

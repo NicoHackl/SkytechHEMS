@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Zuteilungsrang)
+
+- Vertrag HEMS-Data-Insight 0.4 (Entwurf): neue Minutenreihe `hems.rang_<geraet>` mit der tatsächlichen Zuteilungsreihenfolge für die Herkunftssicht der Ladeenergie. Noch nicht implementiert; gemeinsam mit Skytech-Data-Insight und Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (Gasterkennung)
 
 - HEMS-EVMS-Vertrag 0.9: Späte Erkennung eines Gasts erzeugt eine neue Zuordnungskennung; HEMS startet das Budget wie bei jedem Zuordnungswechsel neu. Gemeinsam mit Skytech-EVMS.
