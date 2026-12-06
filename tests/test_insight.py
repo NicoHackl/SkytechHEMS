@@ -489,8 +489,12 @@ def test_integration_against_data_insight_database():
             "SELECT art FROM skytech.prognose_lauf")).fetchall())
         assert kinds == ["auswertung", "preis", "verbrauch"]
         result = analyse_for_integration()
-        await sync.record(slot, result)
+        await sync.record(slot, result, ranks_before=lambda ts: {DEVICES[0]["name"]: 1})
         await sync.record(slot + timedelta(minutes=1), result)
+        rang = await (await admin.execute(
+            "SELECT m.zeit, m.wert FROM skytech.messwert m JOIN skytech.sensor s ON s.id = m.sensor_id "
+            f"WHERE s.entity_id = 'hems.rang_{DEVICES[0]['name']}'")).fetchall()
+        assert rang == [(slot, 1.0)]
         rows = await (await admin.execute(
             "SELECT s.entity_id, m.wert FROM skytech.messwert m JOIN skytech.sensor s ON s.id = m.sensor_id "
             "WHERE s.entity_id IN ('hems.nutzbar_kwh', 'hems.netzladen_zulaessig')")).fetchall()
@@ -535,3 +539,30 @@ def test_rang_wird_je_minute_aus_dem_zyklus_davor_geschrieben():
     assert written[ids["rang:wallbox_1"]] == ([minute], [1.0])
     assert written[ids["rang:heizstab"]] == ([minute], [2.0])
     assert ids["rang:heizlufter_1"] not in written
+
+
+def test_energie_der_abgeschlossenen_minute_nur_fuer_wallboxen():
+    devices = [*DEVICES, {"name": "garage", "class": "wallbox", "label": "Garage",
+                          "entity_prefix": "garage", "charging_backend": "evms"}]
+    specs, _, notes = build_roles(OPTIONS, devices, STATES)
+    roles = {spec.role: spec for spec in specs}
+    assert roles["energie:garage"].entity_id == "hems.energie_garage" and roles["energie:garage"].unit == "Wh"
+    assert "energie:heizstab" not in roles and "grundlast" not in roles
+    assert any("Wallbox ohne Istleistungssensor" in note for note in notes)
+
+    sync, _ = _sync(devices=devices)
+    asyncio.run(sync.tick(NOW, STATES, None, None, {}))
+    client = sync.client
+    minute = NOW.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    calls = []
+
+    def energy_between(start, end):
+        calls.append((start, end))
+        return {"garage": 42.0}
+
+    client.values.clear()
+    asyncio.run(sync.record(minute + timedelta(seconds=5), analyse_for_integration(),
+                            energy_between=energy_between))
+    previous = minute - timedelta(minutes=1)
+    assert calls == [(previous.timestamp(), minute.timestamp())]
+    assert (sync._role_ids["energie:garage"], [previous], [42.0]) in client.values

@@ -46,6 +46,13 @@ werden zusammen geschrieben, nicht einzeln nachgetragen.
 | `<prefix>_istleistung_w` | endliche Zahl ≥ 0 | Tatsächlich gemessene Leistung, niemals ersatzweise geschätzte null |
 | `<prefix>_minimum_w` | endliche Zahl ≥ 0 | Aktuell kleinste nutzbare positive Leistungszuteilung; null nur bei tatsächlich stufenlosem Verhalten |
 | `<prefix>_maximum_w` | endliche Zahl ≥ Minimum | Aktuell nutzbare Obergrenze; 0 sperrt |
+| `<prefix>_energie_wh` | endliche Zahl ≥ 0, optional | Gemessener Zählerstand der Ladeenergie am Messpunkt in Wh, fortlaufend über Ladevorgänge hinweg (seit 06.12.2026). Nie geschätzt oder aus der Leistung integriert; fehlt ein Messwert, fehlt das Attribut |
+
+`<prefix>_energie_wh` dient nur der Datenhaltung, nicht der Regelung. Das HEMS bildet
+daraus die Energie je Minute für Data Insight (Vertrag HEMS–Data Insight 0.5). Ein
+Rücksprung (Zählerreset, Gerätetausch) oder eine neue `instanz_id` ergibt für die
+betroffene Minute keinen Wert; das HEMS rechnet nichts hinzu. Fehlt das Attribut, gibt es
+keine Wallbox-Energie. Im Weg über EVMS reicht EVMS die Gesamtenergie des Providers durch.
 
 Die veröffentlichten Grenzen berücksichtigen Gerät, Kabel, Fahrzeug soweit bekannt,
 Phasenbetrieb und aktuelle Einschränkungen. Gemeinsame Anschlusslimits mehrerer Geräte

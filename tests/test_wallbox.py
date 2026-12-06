@@ -389,3 +389,41 @@ def test_rang_ohne_freigabe_und_bei_notabschaltung_leer(monkeypatch):
     run.ctrl.note_no_allocation(1020)
     assert run.ctrl.ranks_before(1030) == {}
     assert run.ctrl.ranks_before(0) is None
+
+
+# ---------------------------------------------------------------------------
+# Energie je Minute aus dem Zählerstand (Vertrag HEMS–Data Insight 0.5)
+# ---------------------------------------------------------------------------
+
+def _zaehler_lauf(monkeypatch, staende, instanzen=None):
+    run = Run(monkeypatch, [wb_config()])
+    states = {**wb_helpers(), 'sensor.s': 0}
+    for index, (ts, wh) in enumerate(staende):
+        extra = {} if wh is None else {'energie_wh': wh}
+        instance = (instanzen or {}).get(index, 'prozess-a')
+        run.cycle(states, feedback={P: extra}, at=ts, interface_extra={'instanz_id': instance})
+    return run
+
+
+def test_energie_je_minute_aus_zaehlerdifferenz(monkeypatch):
+    run = _zaehler_lauf(monkeypatch, [(1150, 1000.0), (1170, 1050.0), (1230, 1180.0)])
+    # Minute 1140–1200: Stand vor 1200 (1170: 1050) minus Stand vor 1140 – den gibt es nicht.
+    assert run.ctrl.energy_between(1140, 1200) == {}
+    assert run.ctrl.energy_between(1160, 1220) == {P: 50.0}
+    assert run.ctrl.energy_between(1200, 1260) == {P: 130.0}
+
+
+@pytest.mark.parametrize('staende,instanzen', [
+    ([(1150, 1000.0), (1170, 900.0)], None),           # Rücksprung
+    ([(1150, 1000.0), (1170, 3000.0)], None),          # über 1000 Wh je Minute
+    ([(1150, 1000.0), (1170, 1050.0)], {1: 'prozess-b'}),  # neuer Prozess
+    ([(1150, 1000.0), (1170, None)], None),            # Zählerstand fehlt
+])
+def test_energie_luecke_statt_schaetzung(monkeypatch, staende, instanzen):
+    run = _zaehler_lauf(monkeypatch, staende, instanzen)
+    assert run.ctrl.energy_between(1160, 1180) == {}
+
+
+def test_energie_veralteter_stand_ergibt_luecke(monkeypatch):
+    run = _zaehler_lauf(monkeypatch, [(1000, 1000.0), (1300, 1100.0)])
+    assert run.ctrl.energy_between(1200, 1310) == {}

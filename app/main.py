@@ -855,7 +855,8 @@ class HEMSApp:
                 price=self.tariff.price, pv=self.tariff.pv_curve, load=self.insight.load_forecast,
                 load_reason=self.insight.load_reason))
             status["insight"] = await self.insight.record(
-                now, status, ranks_before=self.ems.ranks_before)
+                now, status, ranks_before=self.ems.ranks_before,
+                energy_between=self.ems.energy_between)
             await self._tariff_publisher.publish(self.ha, status, self._last_states)
         except Exception as exc:
             log.error("Dynamischer Strompreis: Auswertung fehlgeschlagen: %s", exc, exc_info=True)

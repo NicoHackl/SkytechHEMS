@@ -98,5 +98,9 @@ Prioritätsvorschlag.
 und `leistung_w` die Zusatzfelder `profil`, `profil_gewaehlt`, `zugang`, `ladeplan`,
 `prioritat`, `minimum_w`, `maximum_w`, `freigabe`, `grund` und `quelle`
 ([Protokoll](../../contract/contract_hems_evms/charging_protocol.md#zusatzfelder-der-geplanten-wallbox-klasse-hems-implementiert)).
+Für Data Insight schreibt das HEMS je Minute den Zuteilungsrang `hems.rang_<geraet>` und, wenn
+die Gegenstelle den Zählerstand `<prefix>_energie_wh` liefert, die gemessene Energie
+`hems.energie_<geraet>` in Wh (Vertrag HEMS–Data Insight 0.5). Data Insight rechnet daraus
+Herkunft und Kosten der Ladeenergie.
 Im Status (`/api/status`) hat das Gerät `type: wallbox` und zusätzlich Fahrzeugangaben und
 Restzeiten des Zeitschutzes. Die Flow Card erhält `class: wallbox` mit `power_kind: watt`.

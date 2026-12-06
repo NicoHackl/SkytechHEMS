@@ -66,6 +66,10 @@ class WallboxDevice(ChargingDevice):
         self._quelle: Dict[str, str] = {}
 
         # Werte vom EVMS (nur Anbindung evms).
+        # Zählerstand der Ladeenergie (Watt-Ladeprotokoll, optional) mit der
+        # Prozesskennung der Gegenstelle; nur Datenhaltung, keine Regelgröße.
+        self.energie_wh: Optional[float] = None
+        self.feedback_instance: Optional[str] = None
         self.zuordnung_art: Optional[str] = None
         self.fahrzeugplatz: Optional[str] = None
         self.fahrzeug_name: Optional[str] = None
@@ -104,6 +108,7 @@ class WallboxDevice(ChargingDevice):
     def update_from_ha(self, st: StateProxy, now_ts: float, global_puffer_w: float) -> None:
         super().update_from_ha(st, now_ts, global_puffer_w)
         pfx = self._entity_prefix
+        self._read_energy_counter(st)
         quelle: Dict[str, str] = {}
 
         self.profil_gewaehlt, quelle["profil"] = self._select(
@@ -166,6 +171,17 @@ class WallboxDevice(ChargingDevice):
             not running and self.ladeplan == PLAN_UEBERSCHUSS
             and self._off_since_ts is not None
             and now_ts - self._off_since_ts < self.mindestauszeit_s)
+
+    def _read_energy_counter(self, st: StateProxy) -> None:
+        """Gemessener Zählerstand `<prefix>_energie_wh`; fehlt er, gibt es keine Energie."""
+        attrs = st.getattr(self.interface_entity) or {}
+        instance = attrs.get("instanz_id")
+        counter = st.resolve_attribute_number(
+            self.interface_entity, f"{self._entity_prefix}_energie_wh", minimum=0)
+        valid = (counter.state == STATE_VALID and isinstance(instance, str) and instance
+                 and st.availability(self.interface_entity) == STATE_VALID)
+        self.energie_wh = float(counter.value) if valid else None
+        self.feedback_instance = instance if valid else None
 
     def _restore_timers(self, st: StateProxy, running: bool) -> None:
         """Startpunkt des Zeitschutzes nach einem Neustart aus Home Assistant.
@@ -379,6 +395,7 @@ class WallboxDevice(ChargingDevice):
             "zuordnung_art": self.zuordnung_art,
             "fahrzeugplatz": self.fahrzeugplatz,
             "fahrzeug_name": self.fahrzeug_name,
+            "energie_wh": self.energie_wh,
             "mindestlaufzeit_s": self.mindestlaufzeit_s,
             "mindestauszeit_s": self.mindestauszeit_s,
             "mindestlaufzeit_rest_s": (self._remaining(self._on_since_ts, self.mindestlaufzeit_s)

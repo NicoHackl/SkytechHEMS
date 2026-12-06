@@ -56,6 +56,10 @@ HA_AC_SPEICHER_ENTLADE_ABSCHLAG_W = "input_number.ems_ac_speicher_entlade_abschl
 
 HARD_LOCKOUT_THRESHOLD_W = -50000.0
 
+# Energie je Minute aus dem Wallbox-Zähler (Vertrag HEMS–Data Insight 0.5).
+ENERGY_MAX_AGE_S = 120.0
+ENERGY_MAX_WH_PER_MIN = 1000.0
+
 
 # ---------------------------------------------------------------------------
 # Geräte-Registry – beim Start aus der Add-on-Konfiguration aufgebaut
@@ -251,6 +255,8 @@ class EMSController:
         # Kurz gepuffert, damit je Minute der Rang des letzten Zyklus VOR dem
         # Minutenbeginn geschrieben werden kann.
         self._rank_history: collections.deque = collections.deque(maxlen=400)
+        # Zählerstände der Wallboxen je Zyklus (Vertrag HEMS–Data Insight 0.5).
+        self._energy_history: collections.deque = collections.deque(maxlen=400)
         log.info("EMSController bereit – %d Geräte registriert, Überschuss-Sensor='%s', "
                  "Hausleistungsbilanz='%s', Speicher im Überschuss-Sensor=%s, "
                  "Mindestleistung=%s.",
@@ -324,6 +330,44 @@ class EMSController:
                 break
             found = ranks
         return found
+
+    def record_energy_counters(self, now_ts: float) -> None:
+        """Merkt sich je Wallbox Prozesskennung und Zählerstand dieses Zyklus."""
+        self._energy_history.append((now_ts, {
+            d.id: (d.feedback_instance, d.energie_wh) for d in self._devices
+            if isinstance(d, WallboxDevice) and d.energie_wh is not None}))
+
+    def _counter_before(self, moment_ts: float):
+        found = None
+        for ts, counters in self._energy_history:
+            if ts >= moment_ts:
+                break
+            found = (ts, counters)
+        return found
+
+    def energy_between(self, start_ts: float, end_ts: float) -> Dict[str, float]:
+        """Gemessene Energie je Wallbox zwischen zwei Zeitpunkten in Wh (Vertrag 0.5).
+
+        Zählerstand des letzten Zyklus vor `end_ts` minus dem vor `start_ts`. Kein
+        Wert bei fehlendem oder über 120 s altem Stand, anderer Prozesskennung,
+        Rücksprung oder mehr als 1000 Wh je Minute.
+        """
+        before = self._counter_before(start_ts)
+        after = self._counter_before(end_ts)
+        if before is None or after is None:
+            return {}
+        if start_ts - before[0] > ENERGY_MAX_AGE_S or end_ts - after[0] > ENERGY_MAX_AGE_S:
+            return {}
+        limit_wh = ENERGY_MAX_WH_PER_MIN * max(end_ts - start_ts, 0.0) / 60.0
+        result: Dict[str, float] = {}
+        for device_id, (instance, end_wh) in after[1].items():
+            start = before[1].get(device_id)
+            if start is None or start[0] != instance:
+                continue
+            delta = end_wh - start[1]
+            if 0.0 <= delta <= limit_wh:
+                result[device_id] = round(delta, 3)
+        return result
 
     def note_no_allocation(self, now_ts: float) -> None:
         """Zyklus ohne Zuteilung (Notabschaltung): kein Gerät hat einen Rang."""
@@ -700,6 +744,7 @@ class EMSController:
             device.calculate_ramp()
 
         ranks = self.allocation_ranks(now_ts)
+        self.record_energy_counters(now_ts)
 
         # ── 12. Debug-Logging ───────────────────────────────────────────
         if debug_output:

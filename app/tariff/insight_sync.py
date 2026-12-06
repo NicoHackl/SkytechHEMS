@@ -173,7 +173,12 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
             grundlast_ok = False
             continue
         cls = device.get("class")
-        if cls in ("controllable", "wallbox"):
+        if cls == "wallbox":
+            # Eine Wallbox hat keinen Istleistungssensor in Home Assistant: ihre Last
+            # ist für die Grundlast nicht abziehbar. Ehrlich ohne Grundlast statt falsch.
+            notes.append(f"Gerät {name!r}: Wallbox ohne Istleistungssensor – keine Grundlast")
+            grundlast_ok = False
+        elif cls == "controllable":
             if not add(f"verbraucher_ist:{name}", device.get("actual_power_entity") or "",
                        f"HEMS {label} Istleistung", "verbraucher", "leistung", POWER_UNITS):
                 grundlast_ok = False
@@ -236,13 +241,18 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
                           "h", source="hems"))
     specs.append(RoleSpec("netzladen_zulaessig", "hems.netzladen_zulaessig", "HEMS Netzladen zulässig",
                           "sonstiges", "zustand", None, source="hems"))
-    # Zuteilungsrang je Gerät (seit 0.4) – für die Herkunftssicht der Ladeenergie.
+    # Zuteilungsrang je Gerät (seit 0.4) und Ladeenergie je Wallbox (seit 0.5) –
+    # für die Herkunftssicht der Ladeenergie.
     for device in devices:
         name = device.get("name") or ""
-        if _ROLE_SUFFIX_RE.match(name):
-            specs.append(RoleSpec(f"rang:{name}", f"hems.rang_{name}",
-                                  f"HEMS {device.get('label') or name} Zuteilungsrang",
-                                  "sonstiges", "sonstiges", None, source="hems"))
+        if not _ROLE_SUFFIX_RE.match(name):
+            continue
+        label = device.get("label") or name
+        specs.append(RoleSpec(f"rang:{name}", f"hems.rang_{name}", f"HEMS {label} Zuteilungsrang",
+                              "sonstiges", "sonstiges", None, source="hems"))
+        if device.get("class") == "wallbox":
+            specs.append(RoleSpec(f"energie:{name}", f"hems.energie_{name}", f"HEMS {label} Ladeenergie",
+                                  "verbraucher", "energie", "Wh", source="hems"))
     for device in batteries:
         specs.append(RoleSpec(f"netzladen_zulaessig:{device['name']}", f"hems.netzladen_zulaessig_{device['name']}",
                               f"HEMS {device.get('label') or device['name']} Netzladen zulässig",
@@ -358,7 +368,8 @@ class InsightSync:
         return self.status.as_dict()
 
     async def record(self, now: datetime, analysis: Dict[str, Any],
-                     ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None
+                     ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None,
+                     energy_between: Optional[Callable[[float, float], Dict[str, float]]] = None
                      ) -> Dict[str, Any]:
         """Eigene Reihen je Minute und Auswertungslauf schreiben. Wirft nie.
 
@@ -368,7 +379,7 @@ class InsightSync:
         if not self.status.konfiguriert or not self.status.verbunden or self.client is None:
             return self.status.as_dict()
         try:
-            await self._record_series(now, analysis, ranks_before)
+            await self._record_series(now, analysis, ranks_before, energy_between)
             await self._write_analysis_run(now, analysis)
         except InsightError as exc:
             self.status.verbunden, self.status.grund = False, str(exc)
@@ -560,7 +571,8 @@ class InsightSync:
         self.status.letzter_verbrauchslauf = format_berlin(now, with_seconds=True)
 
     async def _record_series(self, now: datetime, analysis: Dict[str, Any],
-                             ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None
+                             ranks_before: Optional[Callable[[float], Optional[Dict[str, int]]]] = None,
+                             energy_between: Optional[Callable[[float, float], Dict[str, float]]] = None
                              ) -> None:
         """Momentanwert je Takt (60 s) zum Minutenbeginn (Vertrag 0.4); fehlende Takte bleiben Lücken."""
         minute = _floor_minute(now)
@@ -571,6 +583,13 @@ class InsightSync:
         ranks = ranks_before(minute.timestamp()) if ranks_before is not None else None
         for rank_device, rank in (ranks or {}).items():
             samples[f"rang:{rank_device}"] = float(rank)
+        # Energie der gerade abgeschlossenen Minute (Vertrag 0.5), datiert auf ihren Beginn.
+        if energy_between is not None:
+            previous = minute - timedelta(minutes=1)
+            for device_id, wh in energy_between(previous.timestamp(), minute.timestamp()).items():
+                sensor_id = self._role_ids.get(f"energie:{device_id}")
+                if sensor_id is not None:
+                    await self.client.write_values(sensor_id, [previous], [round(float(wh), 3)])
         for role, value in samples.items():
             sensor_id = self._role_ids.get(role)
             if sensor_id is not None and value is not None:

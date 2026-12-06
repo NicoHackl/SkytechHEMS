@@ -116,7 +116,7 @@ Grundsatzentscheidung: [D-065](adr/D-065-preis-und-prognosemodul.md).
 | P5 — Verbrauchsprognose, Reichweite, Kennzahlen, Schalter (nur Anzeige) | fertig | D-065; Grenzen in [bekannte-luecken.md](bekannte-luecken.md) |
 | P6 — Grafana-Dashboard „Dynamischer Strompreis“ | fertig (13.10.2026, uid `skytech-dynamischer-strompreis`) | Repo Skytech-Data-Insight, `grafana/dashboards/` |
 | Vertrag 0.3 — Grundlast je Minute (Fehler: nur ein Wert geschrieben), Netzanschluss, Energiezähler | fertig (13.10.2026) | [Vertrag](../contract/contract_hems_data_insight/contract_hems_data_insight.md) |
-| Vertrag 0.4 — Zuteilungsrang `hems.rang_<geraet>` je Minute für die EVMS-Herkunftssicht | fertig (06.12.2026), DB-Integrationstest offen | [Vertrag](../contract/contract_hems_data_insight/contract_hems_data_insight.md), D-073 |
+| Vertrag 0.4/0.5 — Zuteilungsrang `hems.rang_<geraet>` und Wallbox-Energie `hems.energie_<geraet>` je Minute für die Herkunftssicht | fertig (06.12.2026), Integrationstest gegen Data Insight bestanden | [Vertrag](../contract/contract_hems_data_insight/contract_hems_data_insight.md), D-073 |
 | P7 — Beobachtung ≥ 14 Tage, Abnahme der Prognosegüte | offen | D-065 |
 | Steuerung (Netzladen, Entladesperre) | offen | eigener Plan, Logik noch zu besprechen |
 

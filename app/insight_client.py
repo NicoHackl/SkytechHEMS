@@ -28,7 +28,7 @@ from psycopg.types.json import Jsonb
 
 log = logging.getLogger(__name__)
 
-CONTRACT_VERSION = "0.4"
+CONTRACT_VERSION = "0.5"
 DATABASE = "skytech"
 ROLE = "skytech_hems"
 CONNECT_TIMEOUT_S = 5

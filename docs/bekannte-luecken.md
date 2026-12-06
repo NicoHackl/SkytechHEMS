@@ -212,10 +212,13 @@ Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbind
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
 **Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern, Fahrzeugwerte und Oberfläche
-sind implementiert, ebenso der Zuteilungsrang für Data Insight (Vertrag 0.4; der
-Integrationstest gegen eine echte TimescaleDB ist geschrieben, aber noch nicht gelaufen). HEMS
-und Data Insight müssen gemeinsam aktualisiert werden: das HEMS verlangt jetzt genau Version
-0.4. Die Darstellung bei 375 px
+sind implementiert, ebenso Zuteilungsrang und Wallbox-Energie für Data Insight (Vertrag 0.5).
+HEMS und Data Insight müssen gemeinsam aktualisiert werden: das HEMS verlangt genau Version 0.5.
+Wallbox-Energie gibt es nur, wenn die Gegenstelle den Zählerstand `<prefix>_energie_wh` liefert;
+EVMS und Wallbox-Provider tun das noch nicht. Der Zählerstand wird zur Zykluszeit des HEMS
+gelesen, die Minutengrenzen sind deshalb nur so genau wie das Zyklusintervall. Mit einer
+Wallbox der Klasse `wallbox` entfällt die Grundlast für den dynamischen Strompreis, weil ihre
+Last keinen Istleistungssensor in Home Assistant hat. Die Darstellung bei 375 px
 wurde nur bis etwa 500 px Breite geprüft (Headless-Grenze). Ein Neustart des Add-ons stoppt eine laufende Ladung einmal (erste
 Rückmeldung ist kein Lebenszeichen); im Plan „Überschuss“ folgt dann die Mindestauszeit.
 Die Fahrzeugpriorität ersetzt unter Energy Pilot den Prioritätsvorschlag; die Frage ist
