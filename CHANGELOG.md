@@ -14,6 +14,7 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 - Bisherige Watt-Ladeziele (`controllable` mit `charging_backend`) werden automatisch als `wallbox` gelesen und beim nächsten Speichern so geschrieben. Ampere-Wallboxen bleiben unverändert.
 - `sensor.hems_schnittstelle` → `ladeziele` enthält je Wallbox Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund für 0 W und die Herkunft der Werte. Beim Fahrzeugprofil übernimmt das HEMS Ladeplan und Priorität aus `sensor.evms_schnittstelle`.
 - Verträge: Watt-Ladeprotokoll 1 (Werteliste `grund`, Klasse `wallbox`), HEMS-EVMS 0.13 (Status), Powerflow Card (Klasse `wallbox`, additiv). Gemeinsam mit Skytech-EVMS, Skytech-HEMS-Wallbox-Provider und Skytech-Powerflow-Card.
+- Mindestlaufzeit und Mindestauszeit überstehen einen Neustart des Add-ons: der Startpunkt kommt wie beim Binärgerät aus `last_changed` in Home Assistant.
 - Noch offen: Geräteformular und Statusanzeige (Schritt 1c), Zuteilungsrang für Data Insight (1d).
 
 ### Dokumentation — 06.12.2026 (Feldnamen Wallbox-Klasse)

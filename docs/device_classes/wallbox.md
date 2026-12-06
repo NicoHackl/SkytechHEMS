@@ -71,8 +71,12 @@ Mindestlaufzeit; unter der Startschwelle gilt 0 W, und die Mindestauszeit beginn
 Wechsel auf „Schnell“ startet auch während der Mindestauszeit.
 
 **Zeitschutz.** Die Mindestlaufzeit beginnt beim Schreiben eines positiven Sollwerts aus 0 W,
-die Mindestauszeit beim Schreiben von 0 W. Die Zeiten liegen nur im Speicher: nach einem
-Neustart des Add-ons ist kein Übergang bekannt und es wird nicht geschützt.
+die Mindestauszeit beim Schreiben von 0 W. Nach einem Neustart des Add-ons übernimmt das
+HEMS den Startpunkt einmalig aus `last_changed` des Anforderungshelfers, wie das Binärgerät
+aus seinem Schalter: bei 0 W ist das genau der Stopp, bei laufender Ladung höchstens ein
+späterer Zeitpunkt (Schutz eher länger als kürzer). Weil die erste Rückmeldung nach dem
+Neustart kein Lebenszeichen ist, stoppt eine laufende Ladung dabei einmal; danach gilt die
+Mindestauszeit, im Plan „Schnell“ nicht.
 
 **Sofort 0 W** bei Notabschaltung, entzogener Freigabe, ungültiger oder veralteter
 Rückmeldung und Zuordnungswechsel. Die Klasse hat keinen Zwang.

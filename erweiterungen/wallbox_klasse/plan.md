@@ -208,7 +208,7 @@ Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.
 
 ## Offene Punkte
 
-- Fahrzeugpriorität unter Energy Pilot: ersetzt derzeit den EP-Vorschlag; mit EVMS F-08 klären.
+- Fahrzeugpriorität unter Energy Pilot: ersetzt derzeit den EP-Vorschlag; vom User am 06.12.2026 zurückgestellt (EVMS F-08).
 - Einbindung in den Energy Pilot (zurückgestellt, EVMS F-08).
 - Hardwareverhalten der go-e (EVMS F-11 und Hardwareliste).
 - Umrechnung Watt → Strom/Phasen und Ermittlung der Istleistung: offener Punkt beim Wallbox-Provider; das HEMS rechnet bei der Wallbox-Klasse keine Ampere.

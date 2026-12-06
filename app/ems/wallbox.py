@@ -24,7 +24,7 @@ from .charging import ChargingDevice
 from .devices import EPS_W
 from .ops import WriteOp
 from .state import (SOURCE_ADDON, SOURCE_HA, SOURCE_HEMS, SOURCE_INTERNAL, STATE_VALID,
-                    StateProxy)
+                    StateProxy, parse_ts)
 
 log = logging.getLogger(__name__)
 
@@ -70,11 +70,12 @@ class WallboxDevice(ChargingDevice):
         self.fahrzeugplatz: Optional[str] = None
         self.fahrzeug_name: Optional[str] = None
 
-        # Zeitschutz. `None` heißt: kein beobachteter Übergang – nach einem
-        # Neustart ist unbekannt, seit wann der Sollwert steht, und es wird
-        # nicht künstlich geschützt.
+        # Zeitschutz. `None` heißt: kein bekannter Übergang. Nach einem Neustart
+        # wird er einmal aus `last_changed` des Anforderungshelfers übernommen –
+        # wie beim Binärgerät aus dem Schalter (siehe _restore_timers).
         self._on_since_ts: Optional[float] = None
         self._off_since_ts: Optional[float] = None
+        self._timers_restored = False
         self._min_runtime_active = False
         self._start_blocked = False
 
@@ -156,6 +157,7 @@ class WallboxDevice(ChargingDevice):
         self._last_plan = self.ladeplan
 
         running = self._anforderung_current_w >= EPS_W
+        self._restore_timers(st, running)
         # Ein Planwechsel springt auch über eine laufende Mindestlaufzeit hinweg.
         self._min_runtime_active = (
             running and not self._plan_jump and self._on_since_ts is not None
@@ -164,6 +166,24 @@ class WallboxDevice(ChargingDevice):
             not running and self.ladeplan == PLAN_UEBERSCHUSS
             and self._off_since_ts is not None
             and now_ts - self._off_since_ts < self.mindestauszeit_s)
+
+    def _restore_timers(self, st: StateProxy, running: bool) -> None:
+        """Startpunkt des Zeitschutzes nach einem Neustart aus Home Assistant.
+
+        Wie beim Binärgerät zählt `last_changed` des Helfers. Bei 0 W ist das
+        genau der Stopp. Bei laufender Ladung kann es ein späterer Rampenschritt
+        sein; der Schutz dauert dann höchstens länger, nie kürzer.
+        """
+        if self._timers_restored:
+            return
+        self._timers_restored = True
+        changed_ts = parse_ts(st.get(self.entity_anforderung_w + ".last_changed"))
+        if changed_ts <= 0:
+            return
+        if running:
+            self._on_since_ts = changed_ts
+        else:
+            self._off_since_ts = changed_ts
 
     def _read_vehicle(self, st: StateProxy) -> None:
         self.zuordnung_art = self.fahrzeugplatz = self.fahrzeug_name = None

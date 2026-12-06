@@ -12,7 +12,8 @@ Watt-Ladeziel aus D-071). Einträge `controllable` mit `output_unit: watt` und
 - Ladepläne „Überschuss“ und „Schnell“. „Schnell“ reserviert den Sollwert (wirksames
   Maximum) vor Schritt 6 der Zuteilung; Fehlendes liefert das Netz.
 - Planwechsel springen ohne Rampe; der Rückwechsel ignoriert die Mindestlaufzeit.
-- Mindestlaufzeit und Mindestauszeit am Ladepunkt, nur im Arbeitsspeicher.
+- Mindestlaufzeit und Mindestauszeit am Ladepunkt; nach einem Neustart aus `last_changed`
+  des Anforderungshelfers übernommen, wie beim Binärgerät aus dem Schalter.
 - Kein Zwang. Regelmodus, Freigaben und Notabschaltung haben Vorrang vor „Schnell“.
 - Speicherdeckung je Plan über einen eigenen Schalter.
 - Profil „Fahrzeug“ übernimmt Ladeplan und Priorität vom EVMS; die Fahrzeugpriorität
@@ -21,9 +22,10 @@ Watt-Ladeziel aus D-071). Einträge `controllable` mit `output_unit: watt` und
 ## Begründung
 
 Vom User am 06.12.2026 festgelegt (EVMS F-12, F-13 und Wallbox-Plan). Der Zwang entfällt,
-weil „Schnell“ dieselbe Aufgabe mit Rückmeldung und Zuordnungsbindung erfüllt. Die
-Zeitpunkte des Zeitschutzes werden nicht gespeichert: nach einem Neustart ist ein
-fehlender Schutz sicherer als ein erfundener Startzeitpunkt.
+weil „Schnell“ dieselbe Aufgabe mit Rückmeldung und Zuordnungsbindung erfüllt. Für den
+Zeitschutz nach einem Neustart hat der User am 06.12.2026 dasselbe Verfahren wie beim
+Binärgerät gewählt (Zeitstempel aus Home Assistant, keine eigene Datei). Die Übernahme der
+Fahrzeugpriorität unter Energy Pilot ist vorerst zurückgestellt (EVMS F-08).
 
 [Geräteklasse](../device_classes/wallbox.md) ·
 [Plan](../../erweiterungen/wallbox_klasse/plan.md) ·

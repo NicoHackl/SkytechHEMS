@@ -313,3 +313,48 @@ def test_zusatzfelder_in_ladeziele(monkeypatch):
                    'prioritat': 'helfer', 'minimum_w': 'helfer', 'maximum_w': 'helfer'},
     }
     assert run.ctrl.charging_interface_values(active=False)[P]['grund'] == 'notabschaltung'
+
+
+# ---------------------------------------------------------------------------
+# Zeitschutz nach Neustart (wie Binärgerät: last_changed aus Home Assistant)
+# ---------------------------------------------------------------------------
+
+def _restart_snapshot(run, states, last_changed):
+    interface = CHARGING_INTERFACES['evms']
+    run.counter += 1
+    attrs = {'ladevertrag_version': 1, 'instanz_id': 'prozess-a',
+             f'{P}_zuordnung_id': 'sitzung-a', f'{P}_rueckmeldung_zaehler': run.counter,
+             f'{P}_freigabe': True, f'{P}_istleistung_w': states.get('_ist', 0),
+             f'{P}_minimum_w': 1380, f'{P}_maximum_w': 11000}
+    states = {k: v for k, v in states.items() if k != '_ist'}
+    return make_states({**_global(**{'input_select.ems_regelmodus': 'manuell'}), **states,
+                        interface: P}, last_changed=last_changed,
+                       attributes={interface: attrs})
+
+
+def test_mindestauszeit_ueberdauert_neustart(monkeypatch):
+    run = Run(monkeypatch, [wb_config()])
+    run.now[0] = 1_765_000_100.0  # 100 s nach dem Stopp
+    states = {**wb_helpers(**{f'input_number.ems_{P}_mindestauszeit_s': 600}), 'sensor.s': 5000}
+    stopp = '2025-12-06T05:46:40+00:00'  # = 1_765_000_000
+    run.ctrl.run_cycle(_restart_snapshot(run, states, stopp))
+    result = run.ctrl.run_cycle(_restart_snapshot(run, states, stopp))
+    assert written(result) is None
+    assert run.ctrl.charging_interface_values()[P]['grund'] == 'mindestauszeit'
+    run.now[0] = 1_765_000_700.0
+    assert written(run.ctrl.run_cycle(_restart_snapshot(run, states, stopp))) == 5000
+
+
+def test_neustart_bei_laufender_ladung_stoppt_und_startet_mindestauszeit(monkeypatch):
+    """Nach einem Neustart ist die erste Rückmeldung kein Lebenszeichen (Protokoll):
+    das HEMS gibt 0 W vor. Das ist ein Stopp, danach gilt die Mindestauszeit."""
+    run = Run(monkeypatch, [wb_config()])
+    run.now[0] = 1_765_000_100.0
+    extra = {f'input_number.ems_{P}_mindestlaufzeit_s': 600,
+             f'input_number.ems_{P}_mindestauszeit_s': 300}
+    start = '2025-12-06T05:46:40+00:00'
+    laeuft = {**wb_helpers(setpoint=3000, **extra), 'sensor.s': 0, '_ist': 3000}
+    assert written(run.ctrl.run_cycle(_restart_snapshot(run, laeuft, start))) == 0
+    steht = {**wb_helpers(**extra), 'sensor.s': 3000}
+    run.ctrl.run_cycle(_restart_snapshot(run, steht, start))
+    assert run.ctrl.charging_interface_values()[P]['grund'] == 'mindestauszeit'
