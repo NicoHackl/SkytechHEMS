@@ -65,7 +65,9 @@ und `input_number.ems_<prefix>_mindestauszeit_s` am Ladepunkt vorgesehen.
 Die Startschwelle, der Beginn beider Zeiten und die Ausnahme beim Wechsel auf „Schnell“ sind im
 [HEMS–EVMS-Vertrag](../../contract/contract_hems_evms/contract_hems_evms.md#startschwelle-und-zeitschutz-der-geplanten-wallbox-klasse-v1) beschrieben.
 
-Das optionale fachliche Maximum stammt aus dem gewählten Wallbox- oder Fahrzeugprofil.
+Minimum und Maximum sind technische Grenzen (`input_number.ems_<prefix>_min_technisch_w`,
+`input_number.ems_<prefix>_max_technisch_w`) wie beim regelbaren Verbraucher, ergänzt um die
+Fahrzeuggrenzen aus dem EVMS. Sie gelten unabhängig von der Profilwahl.
 [Maximale Ladeleistung](../../contract/contract_hems_evms/contract_hems_evms.md#maximale-ladeleistung-v1).
 
 ## HEMS-Arbeit bis zur V1-Abnahme

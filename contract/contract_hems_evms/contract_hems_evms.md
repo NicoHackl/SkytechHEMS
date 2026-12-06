@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.9 — 06.12.2026.**
+**Version: 0.10 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -23,20 +23,26 @@ gelten. Bei Ladepunktregelung stammt etwa die Priorität aus
 `input_number.ems_<prefix>_prioritat`, bei Fahrzeugregelung aus dem Helfer des
 zugeordneten virtuellen Fahrzeugplatzes, etwa `input_number.evms_fahrzeug1_prioritat`.
 Eine kleinere Zahl hat in beiden Fällen Vorrang. Die gewählte Quelle bestimmt
-auch Ladeplan und die fachlichen Grenzwerte.
+auch den Ladeplan. Technische Grenzen hängen nicht von der Profilwahl ab.
 
 ## Profilhelfer und Übergabe (V1, Entwurf)
 
-Ladepunktprofil und Fahrzeugplatzprofil sind gleich aufgebaut. Helfernamen sind
-Entwurf und werden bei der Implementierung bestätigt.
+Ladepunkt und Fahrzeugplatz haben gleich aufgebaute Helfer. Nur Ladeplan und
+Priorität folgen der Profilwahl. Technische Grenzen und Freigabe gelten immer.
 
-| Einstellung | Ladepunkt (HEMS) | Fahrzeugplatz (EVMS) |
-|---|---|---|
-| Ladeplan „Überschuss“ / „Schnell“ | `input_select.ems_<prefix>_ladeplan` | `input_select.evms_fahrzeugN_ladeplan` |
-| Priorität, kleinere Zahl hat Vorrang | `input_number.ems_<prefix>_prioritat` | `input_number.evms_fahrzeugN_prioritat` |
-| Fachliche Mindestleistung in W, 0 = nicht gesetzt | `input_number.ems_<prefix>_min_ladeleistung_w` | `input_number.evms_fahrzeugN_min_ladeleistung_w` |
-| Fachliche Höchstleistung in W, 0 = nicht gesetzt | `input_number.ems_<prefix>_max_ladeleistung_w` | `input_number.evms_fahrzeugN_max_ladeleistung_w` |
-| Ladefreigabe | `input_boolean.ems_<prefix>_freigabe` | `input_boolean.evms_fahrzeugN_freigabe` |
+| Einstellung | Wirkung | Ladepunkt (HEMS) | Fahrzeugplatz (EVMS) |
+|---|---|---|---|
+| Ladeplan „Überschuss“ / „Schnell“ | aktives Profil | `input_select.ems_<prefix>_ladeplan` | `input_select.evms_fahrzeugN_ladeplan` |
+| Priorität, kleinere Zahl hat Vorrang | aktives Profil | `input_number.ems_<prefix>_prioritat` | `input_number.evms_fahrzeugN_prioritat` |
+| Technisches Minimum in W, 0 = kein Minimum | immer | `input_number.ems_<prefix>_min_technisch_w` | `input_number.evms_fahrzeugN_min_technisch_w` |
+| Technisches Maximum in W, 0 = keine Leistung | immer | `input_number.ems_<prefix>_max_technisch_w` | `input_number.evms_fahrzeugN_max_technisch_w` |
+| Ladefreigabe | immer | `input_boolean.ems_<prefix>_freigabe` | `input_boolean.evms_fahrzeugN_freigabe` |
+
+Die technischen Ladepunkthelfer entsprechen denen des regelbaren Verbrauchers
+(Heizstab) mit den Add-on-Feldern `technical_minimum` und `technical_maximum` als
+Ersatzwert. Die Fahrzeughelfer gelten, solange ein Fahrzeug zugeordnet ist. Ein
+Gast hat keine Fahrzeuggrenzen. Optionale fachliche Mindest- und Höchstwerte je
+Profil sind für eine spätere Version vorgesehen.
 
 Die Ladepunkthelfer gehören dem HEMS. Für sie gelten die HEMS-internen
 Ersatzwerte (HEMS D-061). Eine Freigabe wird nie ersetzt. Die Fahrzeugplatzhelfer
@@ -44,8 +50,9 @@ gehören dem EVMS. EVMS liest sie, setzt bei fehlendem oder ungültigem Helfer e
 im EVMS hinterlegten Ersatzwert ein und veröffentlicht die wirksamen Werte je
 HEMS-Präfix in `sensor.evms_schnittstelle`. Auch EVMS ersetzt nie eine Freigabe.
 HEMS liest die Fahrzeughelfer nicht selbst. Ist ein Fahrzeugwert ohne Ersatz
-ungültig, meldet EVMS das Fahrzeugprofil als ungültig. HEMS gibt dann bei aktivem
-Fahrzeugprofil 0 W vor.
+ungültig, meldet EVMS ihn als ungültig. Bei einer technischen Grenze oder der
+Freigabe gibt HEMS dann immer 0 W vor, bei Ladeplan oder Priorität nur bei
+aktivem Fahrzeugprofil.
 
 Die Ladepunktfreigabe gilt immer. Ist ein Fahrzeug zugeordnet, muss zusätzlich
 dessen Freigabe aktiv sein, unabhängig vom aktiven Profil. Ein Gast benötigt nur
@@ -97,19 +104,13 @@ Tarifen ist für eine spätere Version zurückgestellt.
 
 Für einen Ladestart muss das zugeteilte Wattbudget alle geltenden technischen
 Untergrenzen erreichen. Das technische Minimum ist der höchste Wert aus den
-anwendbaren Grenzen von Ladepunkt, Fahrzeug und aktueller Rückmeldung.
-Zusätzlich gilt die optionale fachliche Mindestleistung des aktiven Profils.
-Ist sie leer, genügt das technische Minimum. Ein Wert im inaktiven Profil hat
-keinen Einfluss. Freigabe, gültige Rückmeldung und nutzbare Obergrenze bleiben
+anwendbaren Grenzen von Ladepunkt, Fahrzeug und aktueller Rückmeldung,
+unabhängig vom aktiven Profil. Freigabe, gültige Rückmeldung und nutzbare Obergrenze bleiben
 Voraussetzungen gemäß [Watt-Ladeprotokoll](charging_protocol.md).
 
-Beispiel mit 1,4 kW technischem Minimum am Ladepunkt und 2,3 kW am Fahrzeug:
-
-| Aktives Profil | Fachliche Mindestleistung | Start ab |
-|---|---:|---:|
-| Ladepunkt | 4 kW | 4 kW |
-| Fahrzeug | 2 kW | 2,3 kW |
-| Fahrzeug | leer | 2,3 kW |
+Beispiel: 1,4 kW technisches Minimum am Ladepunkt und 2,3 kW am Fahrzeug
+ergeben bei beiden Profilen einen Start ab 2,3 kW. Ein Gast startet ab 1,4 kW,
+sofern die Rückmeldung nicht mehr verlangt.
 
 Mindestlaufzeit und Mindestauszeit gehören zum HEMS-Ladepunkt. Beim Wechsel
 des Sollwerts von 0 W auf eine zulässige Ladeleistung beginnt die Mindestlaufzeit.
@@ -127,15 +128,11 @@ Freigabe und ungültige Rückmeldung führen unmittelbar zu einer Vorgabe von 0 
 ## Maximale Ladeleistung (V1)
 
 Die kleinste gültige technische Obergrenze von Ladepunkt, Fahrzeug und aktueller
-Provider-Rückmeldung bestimmt die technisch zulässige Höchstleistung. Zusätzlich
-kann der Betreiber ein fachliches Maximum einstellen. Bei Ladepunktregelung gilt
-dafür ausschließlich der Wert des virtuellen HEMS-Ladepunkts (Wallboxprofil),
-bei Fahrzeugregelung der Wert des zugeordneten virtuellen EVMS-Fahrzeugplatzes
-(Fahrzeugprofil). Ist dieses optionale Feld leer, gilt die technische Höchstleistung.
+Provider-Rückmeldung bestimmt das wirksame Maximum, unabhängig vom aktiven Profil.
+Ein fachliches Maximum je Profil ist für eine spätere Version vorgesehen.
 
 Bei 11 kW an der Wallbox und 8 kW am Auto beträgt das wirksame Maximum 8 kW,
-sofern die Rückmeldung diese Leistung erlaubt. Ein Limit von 6 kW im aktiven
-Profil senkt es auf 6 kW. Das Budget für „Schnell“ richtet sich nach diesem
+sofern die Rückmeldung diese Leistung erlaubt. Das Budget für „Schnell“ richtet sich nach diesem
 wirksamen Maximum. Liegt es unter der wirksamen Startschwelle, bleibt die
 Startvorgabe bei 0 W. Die Anforderungen des Watt-Ladeprotokolls an eine gültige
 Rückmeldung gelten bei beiden Profilen.

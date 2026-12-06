@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (technische Grenzen)
+
+- HEMS-EVMS-Vertrag 0.10: Die geplante Wallbox-Klasse nutzt technisches Minimum und Maximum wie der Heizstab, ergänzt um Fahrzeuggrenzen; fachliche Grenzen je Profil folgen optional später. Gemeinsam mit Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (Zuteilungsrang)
 
 - Vertrag HEMS-Data-Insight 0.4 (Entwurf): neue Minutenreihe `hems.rang_<geraet>` mit der tatsächlichen Zuteilungsreihenfolge für die Herkunftssicht der Ladeenergie. Noch nicht implementiert; gemeinsam mit Skytech-Data-Insight und Skytech-EVMS.
