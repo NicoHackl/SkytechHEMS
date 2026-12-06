@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.6 — 06.12.2026.**
+**Version: 0.7 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -45,9 +45,19 @@ Bei 13 kW verfügbarem Überschuss und 11 kW wirksamem Soll bleiben 2 kW für
 andere Verbraucher, auch wenn der Provider nur 7 kW Istleistung meldet.
 
 Beim Wechsel von „Überschuss“ auf „Schnell“ entfällt die Wartezeit auf das Ende
-der HEMS-Mindestauszeit. Offen ist die Hochregelrampe: Soll bei laufender Ladung
-der Sollwert im nächsten Zyklus von 3 auf 8 kW springen oder in Schritten steigen?
-Auch die Rückkehr von „Schnell“ in die Überschussverteilung ist noch zu spezifizieren.
+der HEMS-Mindestauszeit.
+
+**Planwechsel (V1).** Beim Wechsel auf „Schnell“ springt der Sollwert im nächsten
+Zyklus ohne Hochregelzeit und Schrittweite auf das wirksame Maximum, etwa bei
+laufender Ladung von 3 auf 8 kW. Beim Rückwechsel auf „Überschuss“ springt er im
+nächsten Zyklus ohne Runterregelzeit, Schrittweite und Mindestlaufzeit auf die
+Überschusszuteilung. Liegt diese unter der wirksamen Startschwelle, gibt HEMS
+sofort 0 W vor, und die Mindestauszeit beginnt. Bei 8 kW Soll und 2 kW Überschuss
+wird bei einer Startschwelle von 1,4 kW 2 kW vorgegeben, bei 2,3 kW pausiert die
+Ladung. Danach gelten wieder die Hoch- und Runterregelzeiten und Schrittweiten
+des Überschussladens. Bei der Verteilung an weitere Verbraucher zählt der jeweils
+vorgegebene Sollwert des Ladepunkts als belegt, nicht die gemeldete Istleistung.
+Technische Schutzzeiten der Wallbox und des Providers bleiben unberührt.
 
 „Optimiert“ mit Energie-, Reichweiten- und Zeitvorgaben sowie dynamischen
 Tarifen ist für eine spätere Version zurückgestellt.

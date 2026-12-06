@@ -76,9 +76,9 @@ und Zuordnungsbestätigung. Profilwahl und V1-Ladepläne sind noch umzusetzen.
 Die [vereinbarten Ladepläne](../../contract/contract_hems_evms/contract_hems_evms.md#ladepläne-der-geplanten-wallbox-klasse-v1)
 beschreiben die Reservierung und den zurückgestellten Modus „Optimiert“.
 
-1. Mit dem Betreiber klären, wie der Sollwert bei laufender Ladung beim Wechsel
-   auf „Schnell“ steigt und beim Rückwechsel sinkt. Die Ausnahme von der
-   Mindestauszeit bei stehendem Auto ist bereits entschieden.
+1. Planwechsel ist entschieden: Sprung ohne Rampe in beide Richtungen,
+   Rückwechsel ohne Mindestlaufzeit, siehe [Ladepläne](../../contract/contract_hems_evms/contract_hems_evms.md#ladepläne-der-geplanten-wallbox-klasse-v1).
+   Umzusetzen wie das Zwang-Ende in `calculate_ramp`, jedoch mit Startschwelle und Mindestauszeit.
 2. Helfer je Profil, Einheiten, Standardwerte, Verhalten bei fehlendem Wert,
    Anzeige der wirksamen Quelle und einmalige Bedienung je Vorgang festlegen.
    Mit EVMS die Übergabe der wirksamen Werte und die Auswahl der Anschlüsse vereinbaren.
