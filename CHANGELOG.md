@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (F-13)
+
+- Profilhelfer der geplanten Wallbox-Klasse festgelegt: Ladeplan, Priorität, Min/Max-Ladeleistung und Freigabe je Ladepunkt und Fahrzeugplatz. Ersatzwerte am Ladepunkt nach D-061, Fahrzeugwerte über `sensor.evms_schnittstelle`. HEMS-EVMS-Vertrag 0.8, gemeinsam mit Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (F-12)
 
 - Planwechsel der geplanten Wallbox-Klasse festgelegt: „Schnell“ springt ohne Rampe auf das wirksame Maximum, der Rückwechsel springt ohne Rampe und Mindestlaufzeit auf die Überschusszuteilung. HEMS-EVMS-Vertrag 0.7, gemeinsam mit Skytech-EVMS.

@@ -79,9 +79,9 @@ beschreiben die Reservierung und den zurückgestellten Modus „Optimiert“.
 1. Planwechsel ist entschieden: Sprung ohne Rampe in beide Richtungen,
    Rückwechsel ohne Mindestlaufzeit, siehe [Ladepläne](../../contract/contract_hems_evms/contract_hems_evms.md#ladepläne-der-geplanten-wallbox-klasse-v1).
    Umzusetzen wie das Zwang-Ende in `calculate_ramp`, jedoch mit Startschwelle und Mindestauszeit.
-2. Helfer je Profil, Einheiten, Standardwerte, Verhalten bei fehlendem Wert,
-   Anzeige der wirksamen Quelle und einmalige Bedienung je Vorgang festlegen.
-   Mit EVMS die Übergabe der wirksamen Werte und die Auswahl der Anschlüsse vereinbaren.
+2. Profilhelfer sind festgelegt, siehe [Profilhelfer und Übergabe](../../contract/contract_hems_evms/contract_hems_evms.md#profilhelfer-und-übergabe-v1-entwurf).
+   Für die Ladepunkthelfer gelten Ersatzwerte nach D-061. Die Fahrzeugwerte liest HEMS aus
+   `sensor.evms_schnittstelle`. Attributnamen beim Implementieren mit EVMS vereinbaren.
 3. Konfiguration, Zuteilung und Zustandsanzeige implementieren. Beim Profilwechsel
    müssen technische Grenzen und Ladepunkttimer weiter gelten. Beim Wechsel des
    Fahrzeugs muss die alte positive Zuordnungsbestätigung verfallen.

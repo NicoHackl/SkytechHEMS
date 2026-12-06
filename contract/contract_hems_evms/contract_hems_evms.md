@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.7 — 06.12.2026.**
+**Version: 0.8 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -22,9 +22,40 @@ Für den Weg über EVMS wird am Ladepunkt gewählt, welche betrieblichen Einstel
 gelten. Bei Ladepunktregelung stammt etwa die Priorität aus
 `input_number.ems_<prefix>_prioritat`, bei Fahrzeugregelung aus dem Helfer des
 zugeordneten virtuellen Fahrzeugplatzes, etwa `input_number.evms_fahrzeug1_prioritat`.
-Eine kleinere Zahl hat in beiden Fällen Vorrang. Die gewählte Quelle soll auch
-Ladeplan und betriebliche Soll- und Grenzwerte bestimmen. Weitere Helfer, Übergabe
-der wirksamen Werte und eine mögliche Übersteuerung je Vorgang sind offen.
+Eine kleinere Zahl hat in beiden Fällen Vorrang. Die gewählte Quelle bestimmt
+auch Ladeplan und die fachlichen Grenzwerte.
+
+## Profilhelfer und Übergabe (V1, Entwurf)
+
+Ladepunktprofil und Fahrzeugplatzprofil sind gleich aufgebaut. Helfernamen sind
+Entwurf und werden bei der Implementierung bestätigt.
+
+| Einstellung | Ladepunkt (HEMS) | Fahrzeugplatz (EVMS) |
+|---|---|---|
+| Ladeplan „Überschuss“ / „Schnell“ | `input_select.ems_<prefix>_ladeplan` | `input_select.evms_fahrzeugN_ladeplan` |
+| Priorität, kleinere Zahl hat Vorrang | `input_number.ems_<prefix>_prioritat` | `input_number.evms_fahrzeugN_prioritat` |
+| Fachliche Mindestleistung in W, 0 = nicht gesetzt | `input_number.ems_<prefix>_min_ladeleistung_w` | `input_number.evms_fahrzeugN_min_ladeleistung_w` |
+| Fachliche Höchstleistung in W, 0 = nicht gesetzt | `input_number.ems_<prefix>_max_ladeleistung_w` | `input_number.evms_fahrzeugN_max_ladeleistung_w` |
+| Ladefreigabe | `input_boolean.ems_<prefix>_freigabe` | `input_boolean.evms_fahrzeugN_freigabe` |
+
+Die Ladepunkthelfer gehören dem HEMS. Für sie gelten die HEMS-internen
+Ersatzwerte (HEMS D-061). Eine Freigabe wird nie ersetzt. Die Fahrzeugplatzhelfer
+gehören dem EVMS. EVMS liest sie, setzt bei fehlendem oder ungültigem Helfer einen
+im EVMS hinterlegten Ersatzwert ein und veröffentlicht die wirksamen Werte je
+HEMS-Präfix in `sensor.evms_schnittstelle`. Auch EVMS ersetzt nie eine Freigabe.
+HEMS liest die Fahrzeughelfer nicht selbst. Ist ein Fahrzeugwert ohne Ersatz
+ungültig, meldet EVMS das Fahrzeugprofil als ungültig. HEMS gibt dann bei aktivem
+Fahrzeugprofil 0 W vor.
+
+Die Ladepunktfreigabe gilt immer. Ist ein Fahrzeug zugeordnet, muss zusätzlich
+dessen Freigabe aktiv sein, unabhängig vom aktiven Profil. Ein Gast benötigt nur
+die Ladepunktfreigabe.
+
+HEMS zeigt in `sensor.hems_schnittstelle` je Ladepunkt das aktive Profil, die
+wirksamen Werte und deren Quelle an. EVMS zeigt in `sensor.evms_schnittstelle` den
+zugeordneten Fahrzeugplatz und das reale Fahrzeug. Beide Ingress-Oberflächen
+stellen dies ebenfalls dar. Attributnamen werden mit der Implementierung im
+Vertrag ergänzt. Eine Übersteuerung je Vorgang ist in V1 nicht vorgesehen.
 
 HEMS verteilt die Wattbudgets anhand der wirksamen Einstellungen. Der Befehlsweg
 bleibt HEMS → EVMS → Provider. Fahrzeug- und Hardwaregrenzen gelten bei beiden
@@ -130,5 +161,5 @@ Höchstleistung wird je Wallbox berücksichtigt. Eine gemeinsame Leistungsbegren
 mehrerer Ladepunkte liegt außerhalb dieses Arbeitspakets.
 
 Offen sind unter anderem die Erkennung am konkreten Gerät, Scan-Zuordnungsfenster,
-Wiederanlauf, weitere Fahrzeughelfer und Abfahrtszeiten. Data Insight liegt außerhalb
+Wiederanlauf und Abfahrtszeiten. Data Insight liegt außerhalb
 der Echtzeitfreigabe.
