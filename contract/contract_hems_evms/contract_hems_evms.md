@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.11 — 06.12.2026.**
+**Version: 0.12 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -55,7 +55,11 @@ Die Ladepunkthelfer gehören dem HEMS. Für sie gelten die HEMS-internen
 Ersatzwerte (HEMS D-061). Eine Freigabe wird nie ersetzt. Die Fahrzeugplatzhelfer
 gehören dem EVMS. EVMS liest sie, setzt bei fehlendem oder ungültigem Helfer einen
 im EVMS hinterlegten Ersatzwert ein und veröffentlicht die wirksamen Werte je
-HEMS-Präfix in `sensor.evms_schnittstelle`. Auch EVMS ersetzt nie eine Freigabe.
+HEMS-Präfix in `sensor.evms_schnittstelle`. Technische Fahrzeuggrenzen verrechnet
+EVMS mit den Provider-Grenzen in `<prefix>_minimum_w` und `<prefix>_maximum_w`,
+die Fahrzeugfreigabe in `<prefix>_freigabe` samt `<prefix>_sperrgrund` des
+Watt-Ladeprotokolls. Zusätzlich übergibt EVMS nur Fahrzeugplatz, Ladeplan und
+Priorität; die Attributnamen werden mit der Implementierung festgelegt. Auch EVMS ersetzt nie eine Freigabe.
 HEMS liest die Fahrzeughelfer nicht selbst. Ist ein Fahrzeugwert ohne Ersatz
 ungültig, meldet EVMS ihn als ungültig. Bei einer technischen Grenze oder der
 Freigabe gibt HEMS dann immer 0 W vor, bei Ladeplan oder Priorität nur bei
@@ -103,6 +107,15 @@ Ladung. Danach gelten wieder die Hoch- und Runterregelzeiten und Schrittweiten
 des Überschussladens. Bei der Verteilung an weitere Verbraucher zählt der jeweils
 vorgegebene Sollwert des Ladepunkts als belegt, nicht die gemeldete Istleistung.
 Technische Schutzzeiten der Wallbox und des Providers bleiben unberührt.
+
+**Vorrang und Speicher bei „Schnell“.** Regelmodus `aus`, deaktivierte Regelung,
+ein Modus außerhalb der erlaubten Modi des Ladepunkts und Notabschaltung ergeben
+auch bei „Schnell“ 0 W. Den Fehlbetrag einer Wallbox auf „Schnell“ deckt ein
+Speicher nur, wenn am Ladepunkt `input_boolean.ems_<prefix>_schnell_aus_speicher_decken`
+und am Speicher `input_boolean.ems_<prefix>_uberschussverbraucher_versorgen` aktiv
+sind, nach dem Hausdefizit und bis zum SoC-Minimum. Sonst liefert das Netz. Im Plan
+„Überschuss“ gilt die bestehende Überbrückung mit `ems_<prefix>_aus_speicher_decken`.
+Die Wallbox-Klasse hat keinen Zwang; „Schnell“ ersetzt ihn.
 
 „Optimiert“ mit Energie-, Reichweiten- und Zeitvorgaben sowie dynamischen
 Tarifen ist für eine spätere Version zurückgestellt.

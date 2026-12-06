@@ -72,6 +72,8 @@ Fahrzeuggrenzen aus dem EVMS. Sie gelten unabhängig von der Profilwahl.
 
 ## HEMS-Arbeit bis zur V1-Abnahme
 
+Umsetzungsplan der neuen Klasse `wallbox`: [erweiterungen/wallbox_klasse/plan.md](../../erweiterungen/wallbox_klasse/plan.md).
+
 Ziel ist eine bedienbare Wallbox-Klasse mit „Überschuss“ und „Schnell“ auf dem
 gewählten Befehlsweg. Die vorhandene Watt-Anbindung liefert dafür Rückmeldung
 und Zuordnungsbestätigung. Profilwahl und V1-Ladepläne sind noch umzusetzen.

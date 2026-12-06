@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Wallbox-Klasse geplant)
+
+- Umsetzungsplan für die Geräteklasse `wallbox` (Ladepläne, Schnell-Reservierung, Mindestzeiten, Profil, Zuteilungsrang). HEMS-EVMS-Vertrag 0.12: Fahrzeugwerte über Protokollfelder, Regelmodus hat Vorrang, Speicherdeckung bei „Schnell“ mit `ems_<prefix>_schnell_aus_speicher_decken`, kein Zwang. Gemeinsam mit Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (Profil und Zugang)
 
 - HEMS-EVMS-Vertrag 0.11: Helfer `ems_<prefix>_profil` und `ems_<prefix>_zugang` am Ladepunkt; der wirksame Zugang wird in `sensor.hems_schnittstelle` veröffentlicht. Gemeinsam mit Skytech-EVMS.
