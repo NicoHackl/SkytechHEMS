@@ -45,7 +45,8 @@ def test_all_routes_write_only_watts_after_live_feedback(backend):
     result = ctrl.run_cycle(snapshot(backend, counter=2))
     assert request(result) == 5000
     assert len(result['write_ops']) == 1
-    assert ctrl.charging_interface_values()['auto'] == {
+    values = ctrl.charging_interface_values()['auto']
+    assert {key: values[key] for key in ('anbindung', 'zuordnung_id', 'leistung_w')} == {
         'anbindung': backend, 'zuordnung_id': 'sitzung-a', 'leistung_w': 5000}
 
 
@@ -135,7 +136,9 @@ def test_failed_write_and_emergency_publish_zero_budget():
     ({'charging_feedback_timeout_s': None}, 'charging_feedback_timeout_s'),
     ({'charging_feedback_timeout_s': 'ungueltig'}, 'charging_feedback_timeout_s'),
     ({'charging_feedback_timeout_s': float('nan')}, 'charging_feedback_timeout_s'),
-    ({'actual_power_entity': 'sensor.alt'}, 'actual_power_entity'),
+    ({'class': 'wallbox', 'charging_backend': ''}, 'charging_backend'),
+    ({'min_runtime_s': -1}, 'min_runtime_s'),
+    ({'min_offtime_s': 'x'}, 'min_offtime_s'),
 ])
 def test_configuration_rejects_ambiguous_or_unsafe_setup(overrides, field):
     result = validate_options({'devices': [config(**overrides)]})
@@ -157,7 +160,7 @@ def test_charging_schema_keeps_ep_device_class_and_watt_helpers():
     schema = _build_device_controls_schema(validated.devices,
                                            residual_power_entity='sensor.s', interval_s=30)
     target = schema[1]
-    assert target['class'] == 'controllable'
+    assert target['class'] == 'wallbox'
     assert target['output_unit'] == 'watt'
     assert target['charging_backend'] == 'evms'
     assert target['actual_power_entity'] == ''

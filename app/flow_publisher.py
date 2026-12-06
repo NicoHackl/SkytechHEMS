@@ -64,6 +64,11 @@ INACTIVE_REASON_TEXTS: Dict[str, str] = {
     "schreibziel_ungueltig": "Schreibziel ungültig",
     "schreiben_fehlgeschlagen": "Schreiben fehlgeschlagen",
     "istleistung_ungueltig": "Istleistung ungültig",
+    "laderueckmeldung_ungueltig": "Laderückmeldung ungültig",
+    "laderueckmeldung_veraltet": "Laderückmeldung veraltet",
+    "wallbox_gesperrt": "Wallbox gesperrt",
+    "ladegrenzen_ungueltig": "Ladegrenzen ungültig",
+    "fahrzeugprofil_ungueltig": "Fahrzeugprofil ungültig",
 }
 
 
@@ -187,6 +192,8 @@ def power_kind(group: Dict[str, Any]) -> str:
     cls = group.get("class")
     if cls == "controllable":
         return "ampere" if group.get("output_unit") == "ampere" else "watt"
+    if cls == "wallbox":
+        return "watt"
     if cls == "binary":
         return "binary_static"
     if cls == "battery":
@@ -227,7 +234,7 @@ def _device_entry(group: Dict[str, Any], config: Dict[str, Any],
         "static_power_w": None,
         "voltage_entities": voltages,
         "phases_entity": "",
-        "phases_fallback": max(phases) if cls == "controllable" else 3,
+        "phases_fallback": max(phases) if cls in ("controllable", "wallbox") else 3,
         "charge_power_entity": "",
         "discharge_power_entity": "",
         "soc_entity": "",
@@ -307,7 +314,7 @@ def _device_power(device: Dict[str, Any]) -> Optional[float]:
     greift nur hierauf zurueck, wenn der ausfaellt.
     """
     kind = device.get("type")
-    if kind == "controllable":
+    if kind in ("controllable", "wallbox"):
         if device.get("charging_backend") and not device.get("charging_measurement_valid"):
             return None
         return _as_float(device.get("actual_w"), None)

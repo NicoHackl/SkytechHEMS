@@ -245,7 +245,7 @@ stehen, sind gar nicht erst enthalten.
 {
   "id": "heizstab",                          // string, = HEMS-Feld `name`, STABILE IDENTITÄT
   "label": "Heizstab",                       // string, Anzeigename, darf sich jederzeit ändern
-  "class": "controllable",                   // "controllable" | "binary" | "battery"
+  "class": "controllable",                   // "controllable" | "binary" | "battery" | "wallbox"
   "power_kind": "watt",                      // siehe Abschnitt 5
   "icon": "mdi:radiator",                    // string, mdi-Name; leer = Karte wählt nach class
   "farbe": "",                               // string, CSS-Farbe als Override; leer = Akzent
@@ -350,7 +350,7 @@ Die Karte rechnet selbst. Alle Ergebnisse sind **Watt**, positiv bedeutet Verbra
 
 | `power_kind` | Gilt für | Herleitung |
 |---|---|---|
-| `watt` | `controllable` mit `output_unit: watt` | Zustand von `power_entity` direkt |
+| `watt` | `controllable` mit `output_unit: watt` und `wallbox` | Zustand von `power_entity` direkt; bei `wallbox` ist `power_entity` leer und die Karte nutzt den HEMS-Statuswert |
 | `ampere` | `controllable` mit `output_unit: ampere` | `power_entity` [A] × Summe der belegten `voltage_entities` (je fehlender oder ungültiger Spannung 230 V annehmen, begrenzt auf die Phasenzahl) |
 | `binary_static` | `binary` | `switch_entity` ist `on` → `power_actual_entity` falls gesetzt und gültig, sonst `static_power_w`. Ist der Schalter `off` → `0` |
 | `battery_split` | `battery` mit zwei Sensoren | `charge_power_entity` − `discharge_power_entity` |
@@ -580,7 +580,9 @@ eine Warnung, sobald die Nutzlast 12 KiB überschreitet.
 
 ## EVMS-Vorbereitung — 21.10.2026
 
-Neue HEMS-Watt-Ladeziele bleiben `controllable`/`power_kind: watt`.
+Neue HEMS-Watt-Ladeziele haben seit 06.12.2026 die Klasse `wallbox` mit `power_kind: watt`
+(additiv; vorher `controllable`). Eine Karte, die `wallbox` nicht kennt, zeigt das Gerät
+wie einen regelbaren Verbraucher an.
 Wenn HEMS die Leistung aus einer Gegenstellen-Schnittstelle liest, bleibt der separate
 `power_entity`-Verweis leer; die Karte nutzt den bereits vorgesehenen HEMS-Statuswert.
 Kein neuer direkter EVMS–Karten-Vertrag und keine Fahrzeug-/Ladehistorie in der Karte.

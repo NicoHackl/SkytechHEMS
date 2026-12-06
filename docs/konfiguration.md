@@ -50,6 +50,7 @@ klassenspezifischen Felder stehen hier:
 | `controllable` | [Regelbares Gerät](device_classes/controllable.md#felder-in-der-add-on-konfiguration) |
 | `binary` | [Binäres Gerät](device_classes/binary.md#felder-in-der-add-on-konfiguration) |
 | `battery` | [AC-Speicher](device_classes/battery.md#felder-in-der-add-on-konfiguration) |
+| `wallbox` | [Wallbox](device_classes/wallbox.md#felder-in-der-add-on-konfiguration) |
 
 Die globale Auswahl `protected_minimum_scope` steht im Ingress-Panel unter „Konfiguration →
 Globale Einstellungen“. `binary_only` ist der rückwärtskompatible Standard; der erweiterte Modus

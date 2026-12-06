@@ -35,10 +35,12 @@ SPECIAL_MODES: Tuple[str, ...] = ("auto", "aus")
 # Alt-Wert aus Konfigurationen vor der Modus-Trennung.
 LEGACY_MODE = "auto"
 
-DEVICE_CLASSES: Tuple[str, ...] = ("controllable", "binary", "battery")
+DEVICE_CLASSES: Tuple[str, ...] = ("controllable", "binary", "battery", "wallbox")
 LOG_LEVELS: Tuple[str, ...] = ("debug", "info", "warning", "error")
 OUTPUT_UNITS: Tuple[str, ...] = ("watt", "ampere")
 CHARGING_BACKENDS = ("", "evms", "wallbox_provider", "automation")
+# Anbindungen der Klasse wallbox – dort ist eine Anbindung Pflicht.
+WALLBOX_BACKENDS: Tuple[str, ...] = ("evms", "wallbox_provider", "automation")
 PHASE_VALUES: Tuple[str, ...] = ("1", "3", "1,3")
 POWER_SIGNS: Tuple[str, ...] = ("positiv_laden", "positiv_entladen")
 # Geltungsbereich der geschützten Mindestleistung. Der Standard ist bewusst der
@@ -103,6 +105,14 @@ BINARY_FALLBACK_DEFAULTS: Dict[str, float] = {
 # inaktiv. 0 s Einschaltverzögerung ist das Verhalten vor D-054.
 BINARY_STATIC_DEFAULTS: Dict[str, float] = {
     "on_delay_s": 0.0,
+}
+
+# Zeitschutz einer Wallbox (Ersatzwerte der Helfer mindestlaufzeit_s und
+# mindestauszeit_s). Fehlen sie, greift 0 s – wie beim Binärgerät mit on_delay_s.
+WALLBOX_STATIC_DEFAULTS: Dict[str, float] = {
+    "charging_feedback_timeout_s": 90.0,
+    "min_runtime_s": 0.0,
+    "min_offtime_s": 0.0,
 }
 
 # Ersetzen die entfallenen HA-Helfer soc_max_hysterese_prozent und
@@ -463,7 +473,21 @@ def _normalize_device(raw: Dict[str, Any]) -> Dict[str, Any]:
     device["flow_navigation"] = _as_text(raw.get("flow_navigation"))
 
     cls = device["class"]
-    if cls == "controllable":
+    # Wallbox-Klasse: Ein Watt-Ladeziel mit Anbindung war bisher `controllable`
+    # mit `charging_backend`. Es wird beim Lesen als `wallbox` geführt und beim
+    # nächsten Speichern so geschrieben. Ampere-Geräte bleiben unberührt.
+    if (cls == "controllable" and _as_text(raw.get("charging_backend"))
+            and (_as_text(raw.get("output_unit")) or "watt") == "watt"):
+        cls = device["class"] = "wallbox"
+    if cls == "wallbox":
+        device["charging_backend"] = _as_text(raw.get("charging_backend"))
+        for key in CONTROLLABLE_FALLBACK_DEFAULTS:
+            device[key] = _as_float(raw.get(key), None) if key in raw else None
+        # Fehlt ein Feld, gilt der Default. Ein vorhandener, unbrauchbarer Wert
+        # bleibt None und fällt in der Prüfung auf, statt still ersetzt zu werden.
+        for key, default in WALLBOX_STATIC_DEFAULTS.items():
+            device[key] = _as_float(raw[key], None) if key in raw else default
+    elif cls == "controllable":
         device.update({
             "actual_power_entity": _as_text(raw.get("actual_power_entity")),
             "output_unit": _as_text(raw.get("output_unit")) or "watt",
@@ -813,6 +837,8 @@ def _validate_device(device: Dict[str, Any], index: int, available: List[str],
 
     if cls == "controllable":
         _validate_controllable(device, fail)
+    elif cls == "wallbox":
+        _validate_wallbox(device, fail)
     elif cls == "binary":
         _validate_binary(device, fail)
     else:
@@ -939,6 +965,32 @@ def _validate_controllable(device: Dict[str, Any], fail) -> None:
                        text=f"Pflichtfeld: endliche Zahl ab 0 {unit}.")
     if step_min is not None and step_max is not None and step_min > step_max:
         fail("minimum_step_change", "Darf die maximale Änderung pro Schritt nicht übersteigen.")
+
+
+def _validate_wallbox(device: Dict[str, Any], fail) -> None:
+    """Watt-Ladeziel mit Pflicht-Anbindung; Strom und Phasen wählt der Empfänger."""
+    if device["charging_backend"] not in WALLBOX_BACKENDS:
+        fail("charging_backend", "Pflichtfeld: evms, wallbox_provider oder automation.")
+    _number(device, "charging_feedback_timeout_s", fail, exclusive_minimum=0.0,
+            text="Endliche Zeit über 0 Sekunden für die Rückmeldung erforderlich.")
+    minimum = _number(device, "technical_minimum", fail, minimum=0.0,
+                      text="Pflichtfeld: endliche Zahl ab 0 W.")
+    maximum = _number(device, "technical_maximum", fail, exclusive_minimum=0.0,
+                      text="Pflichtfeld: endliche Zahl über 0 W.")
+    if minimum is not None and maximum is not None and maximum < minimum:
+        fail("technical_maximum", "Muss mindestens so groß sein wie das technische Minimum.")
+    _number(device, "increase_delay_s", fail, minimum=0.0,
+            text="Pflichtfeld: endliche Zahl ab 0 Sekunden.")
+    _number(device, "decrease_delay_s", fail, minimum=0.0,
+            text="Pflichtfeld: endliche Zahl ab 0 Sekunden.")
+    step_max = _number(device, "maximum_step_change", fail, exclusive_minimum=0.0,
+                       text="Pflichtfeld: endliche Zahl über 0 W.")
+    step_min = _number(device, "minimum_step_change", fail, minimum=0.0,
+                       text="Pflichtfeld: endliche Zahl ab 0 W.")
+    if step_min is not None and step_max is not None and step_min > step_max:
+        fail("minimum_step_change", "Darf die maximale Änderung pro Schritt nicht übersteigen.")
+    for key in ("min_runtime_s", "min_offtime_s"):
+        _number(device, key, fail, minimum=0.0, text="Endliche Zahl ab 0 Sekunden.")
 
 
 def _validate_binary(device: Dict[str, Any], fail) -> None:

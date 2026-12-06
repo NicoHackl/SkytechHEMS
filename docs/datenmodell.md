@@ -512,7 +512,9 @@ und den Energy Pilot.
 
 ## Wallbox-Ladeziele und EVMS (D-071)
 
-Neue Ladeziele bleiben `class: controllable` mit `output_unit: watt`.
+Ladeziele sind seit 06.12.2026 Geräte der Klasse `wallbox` (D-073); die Helfer der Klasse
+stehen in [device_classes/wallbox.md](device_classes/wallbox.md). Die Zusatzfelder in
+`ladeziele` (Profil, Plan, Grund, Quelle) definiert ebenfalls das Watt-Protokoll.
 Istleistung, Freigabe, Grenzen, Prozess-/Zuordnungskennung und Zähler kommen als ein
 Schnappschuss aus der gewählten Gegenstelle. Nach der Ausgabe bestätigt HEMS unter
 `ladeziele` seiner Schnittstellen-Entität Budget, Anbindung und Zuordnung.

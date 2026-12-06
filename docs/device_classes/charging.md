@@ -3,8 +3,9 @@
 **Stand: 06.12.2026. Die Watt-Anbindung im HEMS ist implementiert und softwaregetestet.
 EVMS, Watt-Umsetzung im Provider und Hardwareabnahme stehen aus.**
 
-Ein Ladeziel verwendet heute `class: controllable`, `output_unit: watt` und eine explizite
-`charging_backend`. Bestehende Geräte ohne dieses Feld bleiben unverändert.
+Ein Ladeziel ist seit 06.12.2026 ein Gerät der [Klasse `wallbox`](wallbox.md) mit einer
+expliziten `charging_backend`. Ein bisheriger Eintrag `class: controllable` mit `output_unit: watt`
+und `charging_backend` wird beim Laden als `wallbox` gelesen. Ampere-Geräte bleiben unverändert.
 
 | Auswahl im Formular | Konfiguration | Gegenstelle |
 |---|---|---|
@@ -12,7 +13,8 @@ Ein Ladeziel verwendet heute `class: controllable`, `output_unit: watt` und eine
 | Direkt über Wallbox-Provider | `wallbox_provider` | Physischer Ladepunkt; Provider bisher nur Ampere |
 | Eigene HA-Automation | `automation` | Vom Betreiber implementierter Empfänger |
 
-Das Formular steht unter **Konfiguration → Geräte → Regelbar → Wallbox-Anbindung**.
+Das Formular steht noch unter **Konfiguration → Geräte → Regelbar → Wallbox-Anbindung**
+(eigene Formularseite folgt mit Schritt 1c, siehe [bekannte Lücken](../bekannte-luecken.md)).
 Beim Aktivieren werden Ausgabeeinheit und Sensorbezug umgestellt und die Leistungsgrenzen
 zur Neueingabe zurückgesetzt. Amperewerte dürfen nicht als Wattwerte übernommen werden.
 
@@ -33,12 +35,11 @@ Konfiguration und vor Verwendung an Fahrzeug und Anlage anzupassen:
 devices:
   - name: ladeziel_1
     label: Ladeziel 1
-    class: controllable
+    class: wallbox
     entity_prefix: ladeziel_1
     allowed_modes: manuell,nur_laden
     charging_backend: evms
     charging_feedback_timeout_s: 90
-    output_unit: watt
     technical_minimum: 0
     technical_maximum: 11000
     increase_delay_s: 60
@@ -50,14 +51,17 @@ devices:
 Ohne passenden Empfänger bleibt dieses Ziel gestoppt. Das Zielbild sieht einen dauerhaft
 konfigurierten virtuellen Ladepunkt je unabhängig steuerbarem Anschluss vor.
 
-## Geplante Geräteklasse Wallbox
+## Geräteklasse Wallbox
+
+Umgesetzt (D-073): [Referenz der Klasse `wallbox`](wallbox.md). Der folgende Abschnitt
+beschreibt das fachliche Zielbild.
 
 EVMS verknüpft den HEMS-Ladepunkt mit dem physischen Provider-Anschluss. Der
 Betreiber wählt am Ladepunkt, ob Priorität, Plan und betriebliche Vorgaben aus
 Ladepunkt- oder Fahrzeughelfern stammen. So kann die Priorität der Garage gelten
 oder die des erkannten Fahrzeugs an den jeweiligen Ladepunkt mitwandern.
 Zugang für bekannte Fahrzeuge und freier Modus sind separat wählbar.
-Die Geräteklasse und die Profilwahl sind Planungsstand.
+Geräteklasse und Profilwahl sind im HEMS implementiert; EVMS steht aus.
 [Fachlicher Vertrag](../../contract/contract_hems_evms/contract_hems_evms.md).
 
 Für die geplante Wallbox-Klasse sind `input_number.ems_<prefix>_mindestlaufzeit_s`
@@ -117,7 +121,7 @@ automatischen Wechsel auf Direktsteuerung aus.
 
 ## Regelverhalten der Watt-Anbindungen
 
-Bestehende Freigaben, Prioritäten, Zwang und Rampen gelten weiter. Zusätzlich sperren
+Bestehende Freigaben, Prioritäten und Rampen gelten weiter; die Klasse `wallbox` hat keinen Zwang. Zusätzlich sperren
 fehlende/veraltete Rückmeldung, fehlende Zuordnung, falsche Protokollversion,
 ungültige Messung und unbrauchbare Grenzen. Auch Zwang umgeht diese Sperren nicht.
 Dynamische Grenzen begrenzen Nutzerwerte; ein abgesenktes Maximum wirkt trotz Totband.

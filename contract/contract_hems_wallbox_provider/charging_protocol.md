@@ -11,8 +11,9 @@ und HEMS–Automation. Bilaterale Dateien benennen den Status der jeweiligen Geg
 
 ## Konfiguration im HEMS
 
-`class: controllable`, `output_unit: watt`, `charging_backend` genau eines aus
-`evms`, `wallbox_provider`, `automation`. Das HEMS-Präfix identifiziert ein Ladeziel,
+`class: wallbox` mit `charging_backend` genau eines aus `evms`, `wallbox_provider`,
+`automation` (seit 06.12.2026; ein bisheriger Eintrag `class: controllable`,
+`output_unit: watt` mit `charging_backend` wird beim Laden als `wallbox` gelesen). Das HEMS-Präfix identifiziert ein Ladeziel,
 nicht zwangsläufig ein Fahrzeug oder einen physischen Anschluss.
 `charging_feedback_timeout_s` ist eine positive endliche Zahl, voreingestellt 90 s.
 Die Frist ist vor Inbetriebnahme passend zum Rückmeldetakt festzulegen.
@@ -83,7 +84,7 @@ wird der Commit nach dem Zyklus veröffentlicht. Der bestehende State mit Speich
 und `vertrag_version: 2` bleiben aus Kompatibilitätsgründen unverändert; `ladeziele`
 ist eine ausdrücklich dokumentierte additive Erweiterung.
 
-### Zusatzfelder der geplanten Wallbox-Klasse (Entwurf)
+### Zusatzfelder der geplanten Wallbox-Klasse (HEMS implementiert)
 
 Für Ladeziele der geplanten Klasse `wallbox` ergänzt HEMS `ladeziele.<prefix>` additiv
 um die folgenden Felder. Die Protokollversion bleibt 1. Sie werden bei allen drei
@@ -101,14 +102,21 @@ Ladeziel ohne Wallbox-Klasse. Für die Ansteuerung bleibt allein `leistung_w` ma
 | `minimum_w` | Zahl ≥ 0 | Wirksames technisches Minimum aus Ladepunkt und Rückmeldung |
 | `maximum_w` | Zahl ≥ 0 | Wirksames technisches Maximum aus Ladepunkt und Rückmeldung |
 | `freigabe` | Bool | Ladepunktfreigabe (`input_boolean.ems_<prefix>_freigabe`) |
-| `grund` | String oder null | Grund, wenn `leistung_w` 0 ist, etwa `keine_freigabe`, `modus_aus`, `fahrzeugprofil_ungueltig`, `rueckmeldung_ungueltig`; sonst null |
+| `grund` | String oder null | Grund, wenn `leistung_w` 0 ist (Werte siehe unten); sonst null |
 | `quelle` | Objekt | Herkunft je Feld: `helfer`, `hems` (Ersatzwert D-061), `addon`, `intern` oder `evms` |
 
 Beispiel für `quelle`: `{"profil": "helfer", "zugang": "hems", "ladeplan": "evms",
 "prioritat": "evms", "minimum_w": "helfer", "maximum_w": "addon"}`. Die
 Rückmeldegrenzen gehen in `minimum_w` und `maximum_w` ein, ändern aber die
-Quellenangabe nicht. Die Liste der Werte für `grund` wird mit der Implementierung
-abgeschlossen; Empfänger zeigen unbekannte Werte unverändert an.
+Quellenangabe nicht.
+
+Werte für `grund`, geprüft in dieser Reihenfolge: `notabschaltung`,
+`schreiben_fehlgeschlagen`, ein Laufzeitgrund (`schreibziel_fehlt`,
+`schreibziel_nicht_verfuegbar`, `schreibziel_ungueltig`, `laderueckmeldung_ungueltig`,
+`laderueckmeldung_veraltet`, `wallbox_gesperrt`, `istleistung_ungueltig`,
+`ladegrenzen_ungueltig`, `fahrzeugprofil_ungueltig`), `modus_aus`, `regelung_aus`,
+`technische_freigabe`, `keine_freigabe`, `mindestauszeit`, `unter_startschwelle`
+(nur „Schnell“), `kein_ueberschuss`. Empfänger zeigen unbekannte Werte unverändert an.
 
 **Pflichten des Empfängers vor jeder positiven Geräteausgabe:**
 

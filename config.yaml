@@ -14,7 +14,7 @@ description: >-
   docs/device_classes/ im Repository dokumentiert.
 
   Gemeinsame Felder je Gerät: name (Pflicht, technischer Bezeichner für
-  Entitätsnamen), class (Pflicht: controllable, binary oder battery), label
+  Entitätsnamen), class (Pflicht: controllable, binary, battery oder wallbox), label
   (optional, Anzeigename), entity_prefix (optional, überschreibt das
   Entitätspräfix), allowed_modes (Pflicht, darf leer sein – leer heißt „nur
   Energy Pilot"; zulässig sind manuell, nur_heizen und nur_laden als Teilmenge
@@ -289,7 +289,7 @@ schema:
   devices:
     - name: str
       label: str?
-      class: list(controllable|binary|battery)
+      class: list(controllable|binary|battery|wallbox)
       entity_prefix: str?
       allowed_modes: str?
       actual_power_entity: str?

@@ -211,7 +211,17 @@ EVMS läuft noch nicht; der bestehende Wallbox-Provider liefert noch nicht das n
 Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbindung
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
-Modell/Firmware der noch nicht gelieferten go-e, RFID-Verhalten, sichere Phasenwechsel,
-Umsetzung der Wallbox-Klasse und systemweite Prüfung doppelter physischer Anschlüsse
+**Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern und Fahrzeugwerte sind
+implementiert, die Oberfläche noch nicht (Plan-Schritt 1c). Das Geräteformular kennt die
+Klasse `wallbox` nicht: es zeigt für sie keine passenden Felder, und die Klassenauswahl bietet
+`wallbox` bereits an. Ein gespeicherter Watt-Ladepunkt erscheint nach der Migration als
+`wallbox`. Bis 1c Wallboxen nur über den YAML-Editor anlegen und ändern. Die Statusseite kennt
+den Grund `fahrzeugprofil_ungueltig` noch nicht als Klartext. Der Zuteilungsrang für Data
+Insight (1d) fehlt. Mindestlaufzeit und Mindestauszeit gehen bei einem Neustart verloren.
+Die Fahrzeugpriorität ersetzt unter Energy Pilot den Prioritätsvorschlag (EVMS F-08).
+Für die Grundlast des dynamischen Strompreises fehlt bei Wallboxen ein Istleistungssensor.
+
+Modell/Firmware der noch nicht gelieferten go-e, RFID-Verhalten, sichere Phasenwechsel
+und systemweite Prüfung doppelter physischer Anschlüsse
 sind offen. Gemeinsame Anschlusslimits liegen außerhalb des aktuellen Wallbox-Umfangs. Keine automatische Ampere-Migration.
 [Details und Verträge](device_classes/charging.md).

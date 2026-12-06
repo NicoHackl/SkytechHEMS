@@ -189,3 +189,9 @@ prüft").
 Watt-Ausgabe, fehlende/falsche/veraltete Rückmeldung, Erstkontakt, Zuordnungswechsel,
 Minimum/Maximum trotz Totband, gesperrter Zwang sowie Budgetbestätigung bei Schreibfehler
 und Notabschaltung. Reale RFID-, Phasen- und Zählerprüfungen folgen nach Hardwarelieferung.
+
+`tests/test_wallbox.py` prüft die Pflicht-Testfälle der Klasse `wallbox` (D-073): Migration,
+Sprung auf „Schnell“, Rückwechsel mit und ohne Startschwelle, Mindestauszeit und Start bei
+„Schnell“, Mindestlaufzeit, Reservierung des Sollwerts (13/11/7 kW), Speicherdeckung nur mit
+beiden Schaltern, Vorrang des Regelmodus, kein Zwang, gleiche Priorität, Zuordnungswechsel,
+Profile (ohne EVMS, Fahrzeug, ungültige Priorität, Gast) und die Zusatzfelder in `ladeziele`.

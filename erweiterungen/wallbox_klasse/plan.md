@@ -1,6 +1,7 @@
 # Umsetzungsplan: Geräteklasse Wallbox (V1)
 
-**Stand: 06.12.2026. Status: Plan, noch nicht implementiert.**
+**Stand: 06.12.2026. Status: 1a und 1b implementiert und softwaregetestet (D-073), 1c und 1d offen.**
+Referenz der umgesetzten Klasse: [docs/device_classes/wallbox.md](../../docs/device_classes/wallbox.md).
 
 ## Zweck und Arbeitsauftrag
 
@@ -158,7 +159,7 @@ HA-Entität.
 
 ## Arbeitsschritte
 
-### 1a Regelkern ohne EVMS-Fahrzeugwerte
+### 1a Regelkern ohne EVMS-Fahrzeugwerte — erledigt 06.12.2026
 
 1. `configuration.py`: Klasse `wallbox`, Felder, Validierung, Migration
    `controllable + charging_backend → wallbox`, Schema in `config.yaml`.
@@ -172,7 +173,7 @@ HA-Entität.
 6. Doku: `docs/device_classes/wallbox.md` neu, `charging.md` verweist darauf, Konfiguration,
    Datenmodell, Entscheidungslog (neue D-Nummer), `bekannte-luecken.md`.
 
-### 1b Fahrzeugwerte vom EVMS
+### 1b Fahrzeugwerte vom EVMS — erledigt 06.12.2026
 
 Attribute laut HEMS–EVMS-Vertrag 0.13 lesen,
 Profil `Fahrzeug` implementieren, Gast- und Fehlerfälle testen.
@@ -207,7 +208,7 @@ Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.
 
 ## Offene Punkte
 
-- Abschließende Werteliste für `grund` (Schritt 1a).
+- Fahrzeugpriorität unter Energy Pilot: ersetzt derzeit den EP-Vorschlag; mit EVMS F-08 klären.
 - Einbindung in den Energy Pilot (zurückgestellt, EVMS F-08).
 - Hardwareverhalten der go-e (EVMS F-11 und Hardwareliste).
 - Umrechnung Watt → Strom/Phasen und Ermittlung der Istleistung: offener Punkt beim Wallbox-Provider; das HEMS rechnet bei der Wallbox-Klasse keine Ampere.

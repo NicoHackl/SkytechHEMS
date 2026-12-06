@@ -8,6 +8,14 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Hinzugefügt — 06.12.2026 (Geräteklasse Wallbox)
+
+- Neue Geräteklasse `wallbox` für Ladepunkte in Watt (D-073): Ladeplan „Überschuss“ oder „Schnell“, Profil „Ladepunkt“ oder „Fahrzeug“, Zugang, Mindestlaufzeit und Mindestauszeit. „Schnell“ reserviert die volle Ladeleistung vor allen anderen Verbrauchern; ein Speicher deckt sie nur mit `schnell_aus_speicher_decken` an der Wallbox und `uberschussverbraucher_versorgen` am Speicher. Planwechsel wirken im nächsten Zyklus ohne Rampe. Kein Zwang.
+- Bisherige Watt-Ladeziele (`controllable` mit `charging_backend`) werden automatisch als `wallbox` gelesen und beim nächsten Speichern so geschrieben. Ampere-Wallboxen bleiben unverändert.
+- `sensor.hems_schnittstelle` → `ladeziele` enthält je Wallbox Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund für 0 W und die Herkunft der Werte. Beim Fahrzeugprofil übernimmt das HEMS Ladeplan und Priorität aus `sensor.evms_schnittstelle`.
+- Verträge: Watt-Ladeprotokoll 1 (Werteliste `grund`, Klasse `wallbox`), HEMS-EVMS 0.13 (Status), Powerflow Card (Klasse `wallbox`, additiv). Gemeinsam mit Skytech-EVMS, Skytech-HEMS-Wallbox-Provider und Skytech-Powerflow-Card.
+- Noch offen: Geräteformular und Statusanzeige (Schritt 1c), Zuteilungsrang für Data Insight (1d).
+
 ### Dokumentation — 06.12.2026 (Feldnamen Wallbox-Klasse)
 
 - Zusatzfelder in `ladeziele` (Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund, Quelle je Feld) im Watt-Ladeprotokoll 1 festgelegt, additiv und optional. EVMS-Attribute (Zuordnungsart, Fahrzeugplatz, Fahrzeugname, Ladeplan, Priorität) im Vertrag HEMS-EVMS 0.13. Noch nicht implementiert.

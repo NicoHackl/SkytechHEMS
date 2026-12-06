@@ -31,6 +31,7 @@ from emergency_rules import condition_error
 from ha_client import HAClient
 from ems import EMSController, StateProxy
 from ems.devices import EP_INTERFACE_ENTITY, BatteryDevice, Device
+from ems.wallbox import PLAN_OPTIONS, PROFIL_OPTIONS, ZUGANG_OPTIONS
 from ems.state import is_gate_entity
 from internal_values import (
     INTERNAL_VALUES_FILENAME,
@@ -266,6 +267,82 @@ def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
     return items
 
 
+def _ctrl_items_wallbox(p: str, backend: str) -> list:
+    """Helfer einer Wallbox (Klasse wallbox). Ohne Zwang und ohne Phasenhelfer:
+    Strom und Phasen wählt der Empfänger des Wattbudgets."""
+    items = [
+        _control_item(f"input_boolean.ems_{p}_freigabe", "Freigabe", "freigabe", "user_control"),
+        _control_item(
+            f"input_boolean.ems_{p}_technische_freigabe", "Technische Freigabe",
+            "technische_freigabe", "technical_gate",
+        ),
+        _control_item(f"input_select.ems_{p}_modus", "Modus", "modus", "user_control",
+                      options=Device.DEVICE_MODES),
+        _control_item(f"input_select.ems_{p}_ladeplan", "Ladeplan", "ladeplan", "user_control",
+                      options=tuple(PLAN_OPTIONS)),
+        _control_item(f"input_select.ems_{p}_profil", "Profil", "profil", "user_preference",
+                      options=tuple(PROFIL_OPTIONS)),
+    ]
+    if backend == "evms":
+        items.append(_control_item(
+            f"input_select.ems_{p}_zugang", "Zugang", "zugang", "user_preference",
+            options=tuple(ZUGANG_OPTIONS)))
+    items += [
+        _control_item(
+            f"input_number.ems_{p}_prioritat", "Priorität", "prioritat", "user_preference"
+        ),
+        _control_item(
+            f"input_boolean.ems_{p}_aus_speicher_decken", "Aus Speicher decken (Überschuss)",
+            "aus_speicher_decken", "user_preference",
+        ),
+        _control_item(
+            f"input_boolean.ems_{p}_schnell_aus_speicher_decken",
+            "Aus Speicher decken (Schnell)", "schnell_aus_speicher_decken", "user_preference",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_geschutzte_mindestleistung_w", "Geschützte Mindestleistung",
+            "geschutzte_mindestleistung", "user_preference", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_min_technisch_w", "Min. Leistung technisch",
+            "min_technisch", "technical_constraint", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_max_technisch_w", "Max. Leistung technisch",
+            "max_technisch", "technical_constraint", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_reserve_w", "Reserve", "reserve_w", "user_preference",
+            unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_mindestlaufzeit_s", "Mindestlaufzeit",
+            "mindestlaufzeit_s", "timing_guard", unit="s",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_mindestauszeit_s", "Mindestauszeit",
+            "mindestauszeit_s", "timing_guard", unit="s",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_hoch_regelzeit_s", "Hoch-Regelzeit", "hoch_regelzeit_s",
+            "control_tuning", unit="s", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_runter_regelzeit_s", "Runter-Regelzeit",
+            "runter_regelzeit_s", "control_tuning", unit="s", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_max_anderung_pro_schritt_w", "Max. Änderung/Schritt",
+            "max_anderung_pro_schritt", "control_tuning", unit="W", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_min_anderung_pro_schritt_w", "Totband (Deadband)",
+            "min_anderung_pro_schritt", "control_tuning", unit="W", planning_relevant=False,
+        ),
+    ]
+    return items
+
+
 def _ctrl_items_binary(p: str) -> list:
     return [
         _control_item(f"input_boolean.ems_{p}_freigabe", "Freigabe", "freigabe", "user_control"),
@@ -452,6 +529,18 @@ def _build_device_controls_schema(
                     if (value := cfg[key])
                 ],
                 "items": _ctrl_items_controllable(prefix, output_unit),
+            })
+            schema.append(base)
+        elif cls == "wallbox":
+            base.update({
+                "output_unit": "watt",
+                "charging_backend": cfg["charging_backend"],
+                "actual_power_entity": "",
+                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_w",
+                "phase_entity": "",
+                "allowed_phases": [],
+                "voltage_entities": [],
+                "items": _ctrl_items_wallbox(prefix, cfg["charging_backend"]),
             })
             schema.append(base)
         elif cls == "binary":

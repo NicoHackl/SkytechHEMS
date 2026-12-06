@@ -4,7 +4,7 @@
 
 | Seite | Status |
 |---|---|
-| HEMS | Watt-Anbindung implementiert und softwaregetestet. Eigene Geräteklasse Wallbox und Profilwahl sind geplant. |
+| HEMS | Watt-Anbindung und Geräteklasse Wallbox (Ladepläne, Profilwahl, Fahrzeugwerte vom EVMS, Zusatzfelder in `ladeziele`) implementiert und softwaregetestet, noch nicht veröffentlicht. Oberfläche und Zuteilungsrang folgen. |
 | EVMS | Entwurf; Repository vorbereitet, keine Laufzeit |
 | Gemeinsamer Betrieb | Nicht abgenommen; Hardware fehlt |
 

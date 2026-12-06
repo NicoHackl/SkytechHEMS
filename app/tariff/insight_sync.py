@@ -173,7 +173,7 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
             grundlast_ok = False
             continue
         cls = device.get("class")
-        if cls == "controllable":
+        if cls in ("controllable", "wallbox"):
             if not add(f"verbraucher_ist:{name}", device.get("actual_power_entity") or "",
                        f"HEMS {label} Istleistung", "verbraucher", "leistung", POWER_UNITS):
                 grundlast_ok = False

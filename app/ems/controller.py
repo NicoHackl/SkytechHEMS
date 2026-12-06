@@ -31,6 +31,7 @@ from .state import (SOURCE_FORMULA, SOURCE_HA, SOURCE_INTERNAL, STATE_VALID, Res
                     safe_float)
 from .devices import Device, ControllableDevice, BinaryDevice, BatteryDevice
 from .charging import ChargingDevice
+from .wallbox import WallboxDevice
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +76,26 @@ def _build_devices(device_configs: List[dict]) -> List[Device]:
         label  = cfg["label"] or None
         modes  = parse_modes(cfg["allowed_modes"])
 
-        if cls == "controllable":
+        if cls == "wallbox":
+            devices.append(WallboxDevice(
+                id=name,
+                allowed_modes=modes,
+                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_w",
+                entity_prefix=prefix,
+                label=label,
+                technical_minimum=cfg["technical_minimum"],
+                technical_maximum=cfg["technical_maximum"],
+                increase_delay_s=cfg["increase_delay_s"],
+                decrease_delay_s=cfg["decrease_delay_s"],
+                maximum_step_change=cfg["maximum_step_change"],
+                minimum_step_change=cfg["minimum_step_change"],
+                charging_backend=cfg["charging_backend"],
+                feedback_timeout_s=cfg["charging_feedback_timeout_s"],
+                min_runtime_s=cfg["min_runtime_s"],
+                min_offtime_s=cfg["min_offtime_s"],
+            ))
+
+        elif cls == "controllable":
             output_unit = cfg["output_unit"]
             suffix      = "a" if output_unit == "ampere" else "w"
             device_type = ChargingDevice if cfg["charging_backend"] else ControllableDevice
@@ -258,17 +278,23 @@ class EMSController:
         """Bindet erfolgreich geschriebene Wattvorgaben an die aktuelle Zuordnung.
 
         Empfänger prüfen Helfer UND diesen Commit im HEMS-Schnittstellensensor.
-        Bei Notabschaltung oder Schreibfehler ist das Budget stets null.
+        Bei Notabschaltung oder Schreibfehler ist das Budget stets null. Geräte
+        der Klasse wallbox tragen zusätzlich die Felder aus dem Watt-Ladeprotokoll,
+        Abschnitt „Zusatzfelder der geplanten Wallbox-Klasse“.
         """
-        return {
-            d.entity_prefix: {
-                "anbindung": d.charging_backend,
-                "zuordnung_id": d.assignment_id,
-                "leistung_w": (d.new_w if active and d.runtime_active
-                               and d.id not in self._write_failures else 0.0),
-            }
-            for d in self._devices if isinstance(d, ChargingDevice)
-        }
+        values: Dict[str, dict] = {}
+        for d in self._devices:
+            if not isinstance(d, ChargingDevice):
+                continue
+            write_failed = d.id in self._write_failures
+            leistung_w = (d.new_w if active and d.runtime_active and not write_failed
+                          else 0.0)
+            entry = {"anbindung": d.charging_backend, "zuordnung_id": d.assignment_id,
+                     "leistung_w": leistung_w}
+            if isinstance(d, WallboxDevice):
+                entry.update(d.interface_fields(leistung_w, active, write_failed))
+            values[d.entity_prefix] = entry
+        return values
 
     def restore_battery_latches(self, latches: Dict[str, bool]) -> None:
         """Übernimmt gespeicherte Sperren. Unbekannte IDs (umbenannte oder
@@ -556,8 +582,19 @@ class EMSController:
                         "speicher_in_residual_enthalten, Summensensor doppelt gezählt, "
                         "Umschaltsperre zu lang.", netz_support_w, pool_w)
 
+        # ── 5b. Wallboxen auf „Schnell“ ─────────────────────────────────
+        # Sie reservieren ihren Sollwert (das wirksame Maximum) vor allen
+        # anderen Verbrauchern – untereinander nach Priorität und Geräteliste.
+        # Fehlendes liefert das Netz; der Rest steht den übrigen Geräten offen.
+        schnell_reserviert_w = 0.0
+        for device in sorted(self._devices, key=lambda d: d.priority):
+            if isinstance(device, WallboxDevice) and device.fast_plan_active:
+                schnell_reserviert_w -= device.reserve_fast(0.0)
+        verteil_pool_w = pool_w - schnell_reserviert_w
+        verteil_pool_w = verteil_pool_w if verteil_pool_w > 0 else 0.0
+
         # ── 6. Binärer Wunschzustand (Pool in Prioritätsreihenfolge verbraucht) ──
-        remaining_w = pool_w
+        remaining_w = verteil_pool_w
         for device in sorted(self._devices, key=lambda d: d.priority):
             remaining_w = device.consume_from_pool(remaining_w, global_einschaltreserve)
 
@@ -584,7 +621,7 @@ class EMSController:
         # bereits um sie reduziert. Ein zweiter Abzug wäre Doppelzählung.
         binary_total_w = sum(d.power_w for d in binary_devices
                              if d.final_on and not d.force_active)
-        remaining_w    = max(pool_w - binary_total_w, 0.0)
+        remaining_w    = max(verteil_pool_w - binary_total_w, 0.0)
         sorted_ctrl    = [d for d in sorted(self._devices, key=lambda d: d.priority)
                           if isinstance(d, ControllableDevice)]
 
@@ -662,6 +699,7 @@ class EMSController:
             "hems_last_gemessen_w":  hems_last_gemessen_w,
             "pool_roh_w":            pool_roh_w,
             "pool_w":                pool_w,
+            "schnell_reserviert_w":  schnell_reserviert_w,
             "entlade_basis_w":       entlade_basis_w,
             "hausdefizit_w":         hausdefizit_w,
             "speicher_deckbar_w":    speicher_deckbar_w,

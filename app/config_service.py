@@ -36,6 +36,7 @@ from configuration import (
     POWER_SIGNS,
     PROTECTED_MINIMUM_SCOPES,
     SPECIAL_MODES,
+    WALLBOX_STATIC_DEFAULTS,
     devices_needing_shutdown,
     mask_secrets,
     merge_known_fields,
@@ -241,6 +242,7 @@ class ConfigService:
             "emergency_target_kinds": dict(TARGET_KINDS),
             "device_defaults": {
                 "controllable": dict(CONTROLLABLE_FALLBACK_DEFAULTS),
+                "wallbox": {**CONTROLLABLE_FALLBACK_DEFAULTS, **WALLBOX_STATIC_DEFAULTS},
                 "binary": {**BINARY_FALLBACK_DEFAULTS, **BINARY_STATIC_DEFAULTS},
                 "battery": {
                     **{key: None for key in BATTERY_POWER_FIELDS},
