@@ -68,8 +68,21 @@ Freigaben werden nie ersetzt.
 | `input_number.ems_<prefix>_mindestlaufzeit_s`, `_mindestauszeit_s` | s | `min_runtime_s`, `min_offtime_s` | Zeitschutz am Ladepunkt |
 | Rampenhelfer wie `controllable` | | Add-on-Felder | nur im Plan „Überschuss“ |
 | `input_boolean.ems_<prefix>_freigabe` | on/off | nie ersetzt | Ladepunktfreigabe |
+| `input_boolean.ems_<prefix>_technische_freigabe` | on/off | nie ersetzt | Hartes technisches Gate wie bei allen Geräten, gilt auch im EP-Modus und bei „Schnell“ |
+| `input_select.ems_<prefix>_modus` | `auto`, `manuell`, `aus` | wie heute | Gerätemodus wie bei allen Geräten; `aus` ergibt auch bei „Schnell“ 0 W |
+| `input_number.ems_<prefix>_reserve_w` | W | intern `0` | Gerätespezifischer Zusatzpuffer im Plan „Überschuss“ |
+| `input_number.ems_<prefix>_geschutzte_mindestleistung_w` | W | intern `0` | Schutzsockel gegenüber Binärverbrauchern im Plan „Überschuss“ |
 | `input_boolean.ems_<prefix>_aus_speicher_decken` | on/off | aus | D-060-Überbrückung im Plan „Überschuss“ |
 | `input_boolean.ems_<prefix>_schnell_aus_speicher_decken` | on/off | aus | Speicherdeckung im Plan „Schnell“ |
+
+Entfallen gegenüber `controllable`: `force`, `force_leistung_w`, `anzahl_phase`,
+`min_umschaltzeit_s` (Phasen wählt der Provider). Ausgabe bleibt
+`input_number.ems_<prefix>_anforderung_leistung_w`.
+
+Profilabhängig sind nur Ladeplan und Priorität. Technisches Minimum, technisches Maximum
+und Freigabe gibt es zusätzlich am Fahrzeugplatz (`input_*.evms_fahrzeugN_*`); sie gelten
+immer und werden vom EVMS in die Protokollfelder eingerechnet. Alle übrigen Helfer gibt es
+nur am Ladepunkt.
 
 Ohne EVMS (`wallbox_provider`, `automation`) gilt stets das Ladepunktprofil; `zugang`
 wird ignoriert und als nicht wirksam angezeigt.
@@ -140,7 +153,7 @@ den Energy Pilot ist zurückgestellt (EVMS F-08).
 | `zugang` | `nur_bekannte` oder `frei`, bei Wegen ohne EVMS `null` |
 | `ladeplan` | wirksamer Plan `ueberschuss` oder `schnell` |
 | `prioritat` | wirksame Priorität |
-| `quelle` | je Feld `helfer`, `hems`, `addon`, `intern` oder `evms` |
+| `quelle` | Herkunft je Feld: `helfer` (gültiger HA-Helfer), `hems` (Ersatzwert D-061), `addon` (Add-on-Feld), `intern` (Standardwert) oder `evms` (Fahrzeugplatz) |
 
 Genaue Namen werden in Schritt 1a im HEMS–EVMS-Vertrag festgelegt.
 
