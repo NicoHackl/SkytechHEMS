@@ -1,6 +1,6 @@
 # Umsetzungsplan: Geräteklasse Wallbox (V1)
 
-**Stand: 06.12.2026. Status: 1a und 1b implementiert und softwaregetestet (D-073), 1c und 1d offen.**
+**Stand: 06.12.2026. Status: 1a bis 1c implementiert und softwaregetestet (D-073), 1d offen.**
 Referenz der umgesetzten Klasse: [docs/device_classes/wallbox.md](../../docs/device_classes/wallbox.md).
 
 ## Zweck und Arbeitsauftrag
@@ -178,7 +178,7 @@ HA-Entität.
 Attribute laut HEMS–EVMS-Vertrag 0.13 lesen,
 Profil `Fahrzeug` implementieren, Gast- und Fehlerfälle testen.
 
-### 1c Oberfläche
+### 1c Oberfläche — erledigt 06.12.2026
 
 Klasse „Wallbox“ im Geräteformular (Anbindung, Grenzen, Rampen, Mindestzeiten),
 Statusseite mit Profil, Plan, Zugang und Quelle, Steuerungsseite mit internen Ersatzwerten.

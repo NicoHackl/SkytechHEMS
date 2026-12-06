@@ -211,13 +211,9 @@ EVMS läuft noch nicht; der bestehende Wallbox-Provider liefert noch nicht das n
 Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbindung
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
-**Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern und Fahrzeugwerte sind
-implementiert, die Oberfläche noch nicht (Plan-Schritt 1c). Das Geräteformular kennt die
-Klasse `wallbox` nicht: es zeigt für sie keine passenden Felder, und die Klassenauswahl bietet
-`wallbox` bereits an. Ein gespeicherter Watt-Ladepunkt erscheint nach der Migration als
-`wallbox`. Bis 1c Wallboxen nur über den YAML-Editor anlegen und ändern. Die Statusseite kennt
-den Grund `fahrzeugprofil_ungueltig` noch nicht als Klartext. Der Zuteilungsrang für Data
-Insight (1d) fehlt. Ein Neustart des Add-ons stoppt eine laufende Ladung einmal (erste
+**Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern, Fahrzeugwerte und Oberfläche
+sind implementiert. Der Zuteilungsrang für Data Insight (1d) fehlt. Die Darstellung bei 375 px
+wurde nur bis etwa 500 px Breite geprüft (Headless-Grenze). Ein Neustart des Add-ons stoppt eine laufende Ladung einmal (erste
 Rückmeldung ist kein Lebenszeichen); im Plan „Überschuss“ folgt dann die Mindestauszeit.
 Die Fahrzeugpriorität ersetzt unter Energy Pilot den Prioritätsvorschlag; die Frage ist
 vorerst zurückgestellt (EVMS F-08).

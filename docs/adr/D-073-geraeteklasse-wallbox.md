@@ -1,7 +1,7 @@
 # D-073 — Geräteklasse Wallbox
 
 - Datum: 06.12.2026
-- Status: Aktiv (Regelkern und EVMS-Fahrzeugwerte); Oberfläche und Zuteilungsrang folgen.
+- Status: Aktiv (Regelkern, EVMS-Fahrzeugwerte, Oberfläche); Zuteilungsrang folgt.
 
 ## Entscheidung
 

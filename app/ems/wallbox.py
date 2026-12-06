@@ -372,6 +372,9 @@ class WallboxDevice(ChargingDevice):
             "zugang": self.zugang,
             "ladeplan": self.ladeplan,
             "quelle": dict(self._quelle),
+            # Warum gerade 0 W gelten; null bei positivem Sollwert (Werte wie `ladeziele.grund`).
+            "grund": (None if self._new_w >= EPS_W and self.runtime_active and self.eligible
+                      else self.zero_reason(True, bool(self._write_error))),
             "schnell_aus_speicher_decken": self.schnell_aus_speicher_decken,
             "zuordnung_art": self.zuordnung_art,
             "fahrzeugplatz": self.fahrzeugplatz,

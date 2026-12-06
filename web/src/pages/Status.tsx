@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast'
 import { fmtDur, fmtW, modeLabel } from '../format'
 import type {
   BatteryDevice, BinaryDevice, ControllableDevice, CycleStatus, Device, EmergencyStatus,
-  InactiveDeviceIssue, LadestufenAbbruch, StatusResponse,
+  InactiveDeviceIssue, LadestufenAbbruch, StatusResponse, WallboxDevice,
 } from '../types'
 
 /* Live-Anzeige des letzten Regelzyklus.
@@ -69,6 +69,7 @@ export function Status() {
   const controllable = devices.filter((d): d is ControllableDevice => d.type === 'controllable')
   const binary = devices.filter((d): d is BinaryDevice => d.type === 'binary')
   const batteries = devices.filter((d): d is BatteryDevice => d.type === 'battery')
+  const wallboxes = devices.filter((d): d is WallboxDevice => d.type === 'wallbox')
 
   // Kapazitaetsgewichteter SoC-Schnitt. Ohne hinterlegte Kapazitaet zaehlt jeder
   // Speicher gleich - besser als gar keine Anzeige.
@@ -219,14 +220,27 @@ export function Status() {
           </>
         ) : null}
 
-        <div className="section-title"><Icon name="sliders" size={14} />Regelbare Verbraucher</div>
-        {controllable.length ? (
-          <div className="device-grid">
-            {controllable.map((device) => <ControllableCard key={device.id} device={device} elapsed={elapsed} />)}
-          </div>
-        ) : (
-          <div className="card"><div className="empty">Keine regelbaren Verbraucher konfiguriert.</div></div>
-        )}
+        {wallboxes.length ? (
+          <>
+            <div className="section-title"><Icon name="plug" size={14} />Wallboxen</div>
+            <div className="device-grid">
+              {wallboxes.map((device) => <WallboxCard key={device.id} device={device} elapsed={elapsed} />)}
+            </div>
+          </>
+        ) : null}
+
+        {controllable.length || !wallboxes.length ? (
+          <>
+            <div className="section-title"><Icon name="sliders" size={14} />Regelbare Verbraucher</div>
+            {controllable.length ? (
+              <div className="device-grid">
+                {controllable.map((device) => <ControllableCard key={device.id} device={device} elapsed={elapsed} />)}
+              </div>
+            ) : (
+              <div className="card"><div className="empty">Keine regelbaren Verbraucher konfiguriert.</div></div>
+            )}
+          </>
+        ) : null}
 
         {cycle?.inactive_devices?.length ? (
           <>
@@ -357,6 +371,7 @@ const RUNTIME_LABELS: Record<string, string> = {
   ladegrenzen_ungueltig: 'Keine nutzbare Ladeleistung verfügbar',
   istleistung_ungueltig: 'Istleistung ungültig – Laden gestoppt',
   wallbox_gesperrt: 'Wallbox gesperrt – Laden gestoppt',
+  fahrzeugprofil_ungueltig: 'Ladeplan oder Priorität des Fahrzeugs fehlt – Laden gestoppt',
 }
 
 /* Sperrgründe aus sensor.wallbox_provider_schnittstelle (D-070); Gerätefehler kommen als Fehlerart. */
@@ -459,6 +474,79 @@ function ControllableCard({ device, elapsed }: { device: ControllableDevice; ela
         />
       ) : null}
       <KeyValue label="Neu an HA" value={targetLabel} tone={changed ? 'warn' : 'plain'} />
+    </DeviceCard>
+  )
+}
+
+/* Wallbox (D-073): Ladeplan, Profil, Fahrzeug und Zeitschutz. Strom und Phasen
+   wählt der Empfänger; die Karte zeigt deshalb nur Watt. */
+const PLAN_LABELS: Record<string, string> = { ueberschuss: 'Überschuss', schnell: 'Schnell' }
+const ZUGANG_LABELS: Record<string, string> = { nur_bekannte: 'Nur bekannte Fahrzeuge', frei: 'Frei' }
+const QUELLE_LABELS: Record<string, string> = {
+  helfer: 'HA-Helfer', hems: 'im HEMS gesetzt', addon: 'Add-on-Feld', intern: 'Standardwert', evms: 'EVMS',
+}
+const WALLBOX_NULL_GRUND: Record<string, string> = {
+  regelung_aus: 'Regelung aus',
+  modus_aus: 'Gerätemodus aus',
+  technische_freigabe: 'Technische Freigabe aus',
+  keine_freigabe: 'Freigabe aus',
+  mindestauszeit: 'Mindestauszeit läuft',
+  unter_startschwelle: 'Maximum unter der Startschwelle',
+  kein_ueberschuss: 'Kein ausreichender Überschuss',
+}
+
+function fahrzeugText(device: WallboxDevice): string {
+  if (device.zuordnung_art === 'gast') return 'Gast'
+  if (device.zuordnung_art === 'keine') return 'kein Fahrzeug'
+  if (device.zuordnung_art !== 'fahrzeug') return 'unbekannt'
+  const platz = device.fahrzeugplatz ?? '?'
+  return device.fahrzeug_name ? `${device.fahrzeug_name} (${platz})` : platz
+}
+
+function WallboxCard({ device, elapsed }: { device: WallboxDevice; elapsed: number }) {
+  const state: CardState = !device.eligible || !device.runtime_active
+    ? 'off' : device.new_w > 0 ? 'active' : 'idle'
+  const changed = Math.round(device.new_w) !== Math.round(device.anforderung_current_w)
+  const schnell = device.ladeplan === 'schnell'
+  const profilText = device.profil === device.profil_gewaehlt
+    ? (device.profil === 'fahrzeug' ? 'Fahrzeug' : 'Ladepunkt')
+    : 'Ladepunkt (Fahrzeug gewählt, nicht wirksam)'
+  const planQuelle = QUELLE_LABELS[device.quelle.ladeplan] ?? device.quelle.ladeplan
+  const grund = device.grund && !RUNTIME_LABELS[device.grund]
+    ? WALLBOX_NULL_GRUND[device.grund] ?? device.grund : null
+
+  return (
+    <DeviceCard
+      title={device.label || device.id}
+      badge={<>
+        <span className={schnell ? 'pill warn' : 'pill ok'}>{PLAN_LABELS[device.ladeplan]}</span>
+        <PriorityBadge device={device} />
+      </>}
+      state={state}
+    >
+      <KeyValue label="Freigabe" value={device.eligible ? 'ja' : 'nein'} tone={device.eligible ? 'ok' : 'err'} />
+      <RuntimeRow device={device} />
+      {grund ? <KeyValue label="Grund" value={grund} tone="muted" /> : null}
+      <KeyValue label="Ladeplan" value={`${PLAN_LABELS[device.ladeplan]} (${planQuelle})`} />
+      <KeyValue label="Profil" value={profilText} tone={device.profil === device.profil_gewaehlt ? 'plain' : 'warn'} />
+      {device.charging_backend === 'evms' ? (
+        <>
+          <KeyValue label="Zugang" value={device.zugang ? ZUGANG_LABELS[device.zugang] : '—'} />
+          <KeyValue label="Fahrzeug" value={fahrzeugText(device)} />
+        </>
+      ) : null}
+      <KeyValue label="Ist" value={device.charging_measurement_valid ? fmtW(device.actual_w) : '—'} />
+      <KeyValue label="Anforderung" value={fmtW(device.anforderung_current_w)} />
+      <KeyValue label="Zuteilung" value={schnell ? `${fmtW(device.alloc_w)} (reserviert)` : fmtW(device.alloc_w)} />
+      {schnell ? (
+        <KeyValue label="Speicher deckt" value={device.schnell_aus_speicher_decken ? 'ja, wenn freigegeben' : 'nein'}
+                  tone="muted" />
+      ) : null}
+      {device.mindestlaufzeit_rest_s != null
+        ? remainingRow('Mindestlaufzeit', device.mindestlaufzeit_rest_s - elapsed) : null}
+      {device.mindestauszeit_rest_s != null
+        ? remainingRow('Mindestauszeit', device.mindestauszeit_rest_s - elapsed) : null}
+      <KeyValue label="Neu an HA" value={fmtW(device.new_w)} tone={changed ? 'warn' : 'plain'} />
     </DeviceCard>
   )
 }

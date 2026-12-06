@@ -185,7 +185,31 @@ export interface LadestufenAbbruch {
   state: 'missing' | 'unavailable' | 'invalid'
 }
 
-export type Device = ControllableDevice | BinaryDevice | BatteryDevice
+/** Geräteklasse Wallbox (D-073): Watt-Ladepunkt mit Ladeplan und Profil.
+    Der Zwang entfällt; die Zwangsfelder stehen nur der Form halber auf false. */
+export interface WallboxDevice extends Omit<ControllableDevice, 'type'> {
+  type: 'wallbox'
+  profil: 'ladepunkt' | 'fahrzeug'
+  profil_gewaehlt: 'ladepunkt' | 'fahrzeug'
+  /** null bei Anbindungen ohne EVMS. */
+  zugang: 'nur_bekannte' | 'frei' | null
+  ladeplan: 'ueberschuss' | 'schnell'
+  /** Herkunft je Wert: helfer, hems, addon, intern oder evms. */
+  quelle: Record<string, string>
+  schnell_aus_speicher_decken: boolean
+  zuordnung_art: 'fahrzeug' | 'gast' | 'keine' | null
+  fahrzeugplatz: string | null
+  fahrzeug_name: string | null
+  mindestlaufzeit_s: number
+  mindestauszeit_s: number
+  /** null, solange der Schutz nicht läuft. */
+  mindestlaufzeit_rest_s: number | null
+  mindestauszeit_rest_s: number | null
+  /** Warum gerade 0 W gelten; null bei positivem Sollwert. */
+  grund: string | null
+}
+
+export type Device = ControllableDevice | BinaryDevice | BatteryDevice | WallboxDevice
 
 export interface CycleStatus {
   timestamp: string
@@ -367,7 +391,7 @@ export interface ControlGroup {
    sie sind Datenvertrag zur nativen Add-on-Seite.
    --------------------------------------------------------------------------- */
 
-export type DeviceClass = 'controllable' | 'binary' | 'battery'
+export type DeviceClass = 'controllable' | 'binary' | 'battery' | 'wallbox'
 
 /** Ein Geräteeintrag im Entwurf. Klassenspezifische Felder sind optional,
     weil eine Liste alle drei Klassen gemischt trägt — verpflichtend sind sie
@@ -398,7 +422,7 @@ export interface ConfigDevice {
   maximum_step_change?: number | null
   minimum_step_change?: number | null
 
-  /* binary */
+  /* binary (min_runtime_s/min_offtime_s auch wallbox) */
   switch_entity?: string
   power_actual_entity?: string
   power_w?: number | null

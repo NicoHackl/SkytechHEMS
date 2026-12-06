@@ -18,6 +18,7 @@ const KLASSEN: Record<string, string> = {
   controllable: 'Regelbar',
   binary: 'Binär',
   battery: 'AC-Speicher',
+  wallbox: 'Wallbox',
 }
 
 /** Laufzeitgründe in Klartext. Ein unbekannter Schlüssel bleibt sichtbar. */
@@ -30,6 +31,8 @@ const GRUND_TEXT: Record<string, string> = {
   laderueckmeldung_veraltet: 'Warte auf aktuelle Laderückmeldung',
   ladegrenzen_ungueltig: 'Keine nutzbare Ladeleistung verfügbar',
   istleistung_ungueltig: 'Die Istleistung ist ungültig oder nicht verfügbar; das Gerät wird gestoppt.',
+  wallbox_gesperrt: 'Die Wallbox meldet keine Ladefreigabe.',
+  fahrzeugprofil_ungueltig: 'Ladeplan oder Priorität des Fahrzeugs fehlt; das Gerät wird gestoppt.',
 }
 
 export function KonfigurationGeraete() {

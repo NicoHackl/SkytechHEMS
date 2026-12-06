@@ -1,8 +1,8 @@
 # Geräteklasse Wallbox (`class: wallbox`)
 
-**Stand: 06.12.2026. Regelkern und Fahrzeugwerte vom EVMS implementiert und softwaregetestet
-(Plan-Schritte 1a und 1b), noch nicht veröffentlicht. Oberfläche (1c) und Zuteilungsrang (1d)
-folgen. Gegenstellen und Hardware stehen aus.**
+**Stand: 06.12.2026. Regelkern, Fahrzeugwerte vom EVMS und Oberfläche implementiert
+(Plan-Schritte 1a bis 1c), noch nicht veröffentlicht. Zuteilungsrang (1d), Gegenstellen und
+Hardware stehen aus.**
 
 Ein Ladepunkt in Watt mit Ladeplan, Profil und Zeitschutz. Das HEMS schreibt nur
 `input_number.ems_<prefix>_anforderung_leistung_w`; Strom und Phasen wählt der Empfänger

@@ -458,8 +458,9 @@ Entladesensoren werden für die Grundlast noch nicht unterstützt.
 
 ## Wallbox-Ladeziele und EVMS (D-071)
 
-Unter „Geräte → Regelbar → Wallbox-Anbindung“ wird `charging_backend` gewählt:
-leer = bisheriges Verhalten, `evms`, `wallbox_provider` oder `automation` = neuer Watt-Weg.
-`charging_feedback_timeout_s` begrenzt das Alter der Rückmeldung (Standard 90 Sekunden).
-`actual_power_entity` bleibt beim neuen Weg leer; `output_unit` muss `watt` sein.
+Ein Ladepunkt in Watt ist ein Gerät der Klasse `wallbox` (D-073); im Formular
+„Wallbox (Ladepunkt in Watt)“. Dort wird `charging_backend` gewählt: `evms`,
+`wallbox_provider` oder `automation`. `charging_feedback_timeout_s` begrenzt das Alter der
+Rückmeldung (Standard 90 Sekunden). Ein alter Eintrag `controllable` mit `charging_backend`
+wird als `wallbox` gelesen. Felder: [Wallbox](device_classes/wallbox.md).
 [Grenzen, Beispiel und Migration](device_classes/charging.md). Gegenstellen noch nicht freigegeben.

@@ -28,7 +28,7 @@ const BATTERY_SIGN_LABELS: Record<string, string> = {
   positiv_entladen: 'Positiv = Entladen',
 }
 const KLASSEN: Record<string, string> = {
-  controllable: 'Regelbar', binary: 'Binär', battery: 'AC-Speicher',
+  controllable: 'Regelbar', binary: 'Binär', battery: 'AC-Speicher', wallbox: 'Wallbox',
 }
 
 export function FlowCard() {

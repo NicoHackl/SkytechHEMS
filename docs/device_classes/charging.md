@@ -13,10 +13,8 @@ und `charging_backend` wird beim Laden als `wallbox` gelesen. Ampere-Geräte ble
 | Direkt über Wallbox-Provider | `wallbox_provider` | Physischer Ladepunkt; Provider bisher nur Ampere |
 | Eigene HA-Automation | `automation` | Vom Betreiber implementierter Empfänger |
 
-Das Formular steht noch unter **Konfiguration → Geräte → Regelbar → Wallbox-Anbindung**
-(eigene Formularseite folgt mit Schritt 1c, siehe [bekannte Lücken](../bekannte-luecken.md)).
-Beim Aktivieren werden Ausgabeeinheit und Sensorbezug umgestellt und die Leistungsgrenzen
-zur Neueingabe zurückgesetzt. Amperewerte dürfen nicht als Wattwerte übernommen werden.
+Das Formular steht unter **Konfiguration → Geräte → Geräteklasse „Wallbox (Ladepunkt in
+Watt)“**. Amperewerte dürfen nicht als Wattwerte übernommen werden.
 
 Gemeinsamer Datenvertrag: [Watt-Ladeprotokoll](../../contract/contract_hems_evms/charging_protocol.md).
 HEMS–EVMS: [Paarvertrag](../../contract/contract_hems_evms/contract_hems_evms.md).
