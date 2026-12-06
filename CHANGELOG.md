@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Gasterkennung)
+
+- HEMS-EVMS-Vertrag 0.9: Späte Erkennung eines Gasts erzeugt eine neue Zuordnungskennung; HEMS startet das Budget wie bei jedem Zuordnungswechsel neu. Gemeinsam mit Skytech-EVMS.
+
 ### Dokumentation — 06.12.2026 (F-13)
 
 - Profilhelfer der geplanten Wallbox-Klasse festgelegt: Ladeplan, Priorität, Min/Max-Ladeleistung und Freigabe je Ladepunkt und Fahrzeugplatz. Ersatzwerte am Ladepunkt nach D-061, Fahrzeugwerte über `sensor.evms_schnittstelle`. HEMS-EVMS-Vertrag 0.8, gemeinsam mit Skytech-EVMS.

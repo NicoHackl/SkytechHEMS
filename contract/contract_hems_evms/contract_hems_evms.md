@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.8 — 06.12.2026.**
+**Version: 0.9 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -152,6 +152,12 @@ Auch ein Gast braucht eine frische, für den aktuellen Anschlussvorgang gültige
 Zuordnungskennung nach dem Watt-Ladeprotokoll. Eine Fahrzeug- oder RFID-Kennung
 ist dafür im freien Modus entbehrlich. Ein Wechsel entwertet die vorherige
 Bestätigung. Nach einem Neustart muss die aktuelle Verbindung erneut feststehen.
+
+Wird ein als Gast ladendes Auto während derselben Sitzung erkannt, veröffentlicht
+EVMS eine neue `zuordnung_id`. Ab dann gelten Profil und Freigabe des Fahrzeugs.
+HEMS behandelt das wie jeden Zuordnungswechsel: Die alte Bestätigung verfällt, und
+das Budget beginnt nach frischer Rückmeldung neu. Eine weitere bekannte Karte in
+einer bereits zugeordneten Sitzung ändert die Zuordnung nicht.
 
 ## Abgrenzung und offene Punkte
 
