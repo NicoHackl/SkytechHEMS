@@ -1,6 +1,6 @@
 # Watt-Ladeprotokoll 1 — HEMS und Ladeempfänger
 
-**Stand: 21.10.2026. Protokollversion: 1.**
+**Stand: 06.12.2026. Protokollversion: 1.**
 
 **Status:** HEMS implementiert und softwaregetestet; EVMS und die Watt-Umsetzung
 im Wallbox-Provider sind Entwurf. Eigene Automationen müssen den Vertrag selbst
@@ -82,6 +82,33 @@ inaktivem Ziel oder Notabschaltung steht dort 0. Auch bei unverändertem Helferw
 wird der Commit nach dem Zyklus veröffentlicht. Der bestehende State mit Speicherpräfixen
 und `vertrag_version: 2` bleiben aus Kompatibilitätsgründen unverändert; `ladeziele`
 ist eine ausdrücklich dokumentierte additive Erweiterung.
+
+### Zusatzfelder der geplanten Wallbox-Klasse (Entwurf)
+
+Für Ladeziele der geplanten Klasse `wallbox` ergänzt HEMS `ladeziele.<prefix>` additiv
+um die folgenden Felder. Die Protokollversion bleibt 1. Sie werden bei allen drei
+Anbindungen veröffentlicht. Wallbox-Provider und Eigenautomation dürfen sie ignorieren;
+EVMS wertet `zugang` für die Zulassung aus. Fehlen die Felder, gilt das Ziel als
+Ladeziel ohne Wallbox-Klasse. Für die Ansteuerung bleibt allein `leistung_w` maßgeblich.
+
+| Feld | Typ | Inhalt |
+|---|---|---|
+| `profil` | `ladepunkt` oder `fahrzeug` | Wirksames Profil; ohne EVMS-Anbindung immer `ladepunkt` |
+| `profil_gewaehlt` | `ladepunkt` oder `fahrzeug` | Wert des Profilhelfers nach HEMS-Ersatz |
+| `zugang` | `nur_bekannte`, `frei` oder null | Wirksamer Zugang; null bei Anbindungen ohne EVMS |
+| `ladeplan` | `ueberschuss` oder `schnell` | Wirksamer Ladeplan |
+| `prioritat` | Zahl | Wirksame Priorität, kleinere Zahl hat Vorrang |
+| `minimum_w` | Zahl ≥ 0 | Wirksames technisches Minimum aus Ladepunkt und Rückmeldung |
+| `maximum_w` | Zahl ≥ 0 | Wirksames technisches Maximum aus Ladepunkt und Rückmeldung |
+| `freigabe` | Bool | Ladepunktfreigabe (`input_boolean.ems_<prefix>_freigabe`) |
+| `grund` | String oder null | Grund, wenn `leistung_w` 0 ist, etwa `keine_freigabe`, `modus_aus`, `fahrzeugprofil_ungueltig`, `rueckmeldung_ungueltig`; sonst null |
+| `quelle` | Objekt | Herkunft je Feld: `helfer`, `hems` (Ersatzwert D-061), `addon`, `intern` oder `evms` |
+
+Beispiel für `quelle`: `{"profil": "helfer", "zugang": "hems", "ladeplan": "evms",
+"prioritat": "evms", "minimum_w": "helfer", "maximum_w": "addon"}`. Die
+Rückmeldegrenzen gehen in `minimum_w` und `maximum_w` ein, ändern aber die
+Quellenangabe nicht. Die Liste der Werte für `grund` wird mit der Implementierung
+abgeschlossen; Empfänger zeigen unbekannte Werte unverändert an.
 
 **Pflichten des Empfängers vor jeder positiven Geräteausgabe:**
 

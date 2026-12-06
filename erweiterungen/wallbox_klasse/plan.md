@@ -91,19 +91,15 @@ wird ignoriert und als nicht wirksam angezeigt.
 
 Das EVMS verrechnet technische Fahrzeuggrenzen mit den Provider-Grenzen in die bestehenden
 Felder `<prefix>_minimum_w` / `<prefix>_maximum_w` und die Fahrzeugfreigabe in
-`<prefix>_freigabe` samt `<prefix>_sperrgrund` des Watt-Ladeprotokolls. Neu liest das HEMS
-nur Ladeplan und Priorität des zugeordneten Fahrzeugplatzes. Vorschlag für die
-Attributnamen in `sensor.evms_schnittstelle` (in Schritt 1b mit EVMS im Vertrag festlegen):
+`<prefix>_freigabe` samt `<prefix>_sperrgrund` des Watt-Ladeprotokolls. Zusätzlich liest das
+HEMS aus `sensor.evms_schnittstelle` die am 06.12.2026 festgelegten Attribute
+`<prefix>_zuordnung_art`, `_fahrzeugplatz`, `_fahrzeug_name`, `_fahrzeug_ladeplan` und
+`_fahrzeug_prioritat`. Namen, Typen und Regeln stehen autoritativ im
+[Vertrag HEMS–EVMS 0.13](../../contract/contract_hems_evms/contract_hems_evms.md).
 
-| Attribut | Typ | Bedeutung |
-|---|---|---|
-| `<prefix>_fahrzeugplatz` | String oder null | z. B. `fahrzeug1`; null bei Gast oder ohne Fahrzeug |
-| `<prefix>_fahrzeug_ladeplan` | `ueberschuss`, `schnell` oder null | wirksamer Wert nach EVMS-Ersatz |
-| `<prefix>_fahrzeug_prioritat` | Zahl oder null | wirksamer Wert nach EVMS-Ersatz |
-
-Ist `profil = Fahrzeug`, ein Fahrzeug zugeordnet und einer der beiden Werte null oder
-ungültig, gibt das HEMS 0 W vor (Grund `fahrzeugprofil_ungueltig`). Ohne Fahrzeug (Gast,
-leerer Platz) gilt das Ladepunktprofil.
+Ist `zuordnung_art = fahrzeug`, `profil = Fahrzeug` und Ladeplan oder Priorität null, gibt
+das HEMS 0 W vor (Grund `fahrzeugprofil_ungueltig`). Bei `gast` oder `keine` gilt das
+Ladepunktprofil.
 
 ### Ladepläne
 
@@ -145,17 +141,12 @@ den Energy Pilot ist zurückgestellt (EVMS F-08).
 
 ### Veröffentlichung in `sensor.hems_schnittstelle`
 
-`ladeziele.<prefix>` erhält zusätzlich (additiv, Ladevertrag bleibt Version 1):
-
-| Feld | Inhalt |
-|---|---|
-| `profil` | wirksames Profil `ladepunkt` oder `fahrzeug` |
-| `zugang` | `nur_bekannte` oder `frei`, bei Wegen ohne EVMS `null` |
-| `ladeplan` | wirksamer Plan `ueberschuss` oder `schnell` |
-| `prioritat` | wirksame Priorität |
-| `quelle` | Herkunft je Feld: `helfer` (gültiger HA-Helfer), `hems` (Ersatzwert D-061), `addon` (Add-on-Feld), `intern` (Standardwert) oder `evms` (Fahrzeugplatz) |
-
-Genaue Namen werden in Schritt 1a im HEMS–EVMS-Vertrag festgelegt.
+`ladeziele.<prefix>` erhält zusätzlich `profil`, `profil_gewaehlt`, `zugang`, `ladeplan`,
+`prioritat`, `minimum_w`, `maximum_w`, `freigabe`, `grund` und `quelle` (Objekt je Feld).
+Festgelegt am 06.12.2026 als optionale Zusatzfelder im
+[Watt-Ladeprotokoll 1](../../contract/contract_hems_evms/charging_protocol.md), Abschnitt
+„Zusatzfelder der geplanten Wallbox-Klasse“. Sie werden bei allen drei Anbindungen
+veröffentlicht; Provider und Eigenautomation dürfen sie ignorieren.
 
 ### Zuteilungsrang für Data Insight
 
@@ -183,7 +174,7 @@ HA-Entität.
 
 ### 1b Fahrzeugwerte vom EVMS
 
-Attributnamen aus dem Abschnitt „Werte vom EVMS“ im HEMS–EVMS-Vertrag festlegen,
+Attribute laut HEMS–EVMS-Vertrag 0.13 lesen,
 Profil `Fahrzeug` implementieren, Gast- und Fehlerfälle testen.
 
 ### 1c Oberfläche
@@ -216,7 +207,7 @@ Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.
 
 ## Offene Punkte
 
-- Genaue Feldnamen in `ladeziele` und `sensor.evms_schnittstelle` (Schritte 1a/1b).
+- Abschließende Werteliste für `grund` (Schritt 1a).
 - Einbindung in den Energy Pilot (zurückgestellt, EVMS F-08).
 - Hardwareverhalten der go-e (EVMS F-11 und Hardwareliste).
 - Umrechnung Watt → Strom/Phasen und Ermittlung der Istleistung: offener Punkt beim Wallbox-Provider; das HEMS rechnet bei der Wallbox-Klasse keine Ampere.

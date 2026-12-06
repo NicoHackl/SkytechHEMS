@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.12 — 06.12.2026.**
+**Version: 0.13 — 06.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -58,8 +58,21 @@ im EVMS hinterlegten Ersatzwert ein und veröffentlicht die wirksamen Werte je
 HEMS-Präfix in `sensor.evms_schnittstelle`. Technische Fahrzeuggrenzen verrechnet
 EVMS mit den Provider-Grenzen in `<prefix>_minimum_w` und `<prefix>_maximum_w`,
 die Fahrzeugfreigabe in `<prefix>_freigabe` samt `<prefix>_sperrgrund` des
-Watt-Ladeprotokolls. Zusätzlich übergibt EVMS nur Fahrzeugplatz, Ladeplan und
-Priorität; die Attributnamen werden mit der Implementierung festgelegt. Auch EVMS ersetzt nie eine Freigabe.
+Watt-Ladeprotokolls. Zusätzlich übergibt EVMS je HEMS-Präfix nur die folgenden
+Attribute. Auch EVMS ersetzt nie eine Freigabe.
+
+| Attribut in `sensor.evms_schnittstelle` | Typ | Inhalt |
+|---|---|---|
+| `<prefix>_zuordnung_art` | `fahrzeug`, `gast` oder `keine` | Art der aktuellen Zuordnung |
+| `<prefix>_fahrzeugplatz` | String oder null | Virtueller Fahrzeugplatz, etwa `fahrzeug1`; null bei Gast oder ohne Fahrzeug |
+| `<prefix>_fahrzeug_name` | String oder null | Anzeigename des realen Fahrzeugs; null bei Gast oder ohne Fahrzeug |
+| `<prefix>_fahrzeug_ladeplan` | `ueberschuss`, `schnell` oder null | Wirksamer Ladeplan des Fahrzeugplatzes nach EVMS-Ersatz; null heißt ungültig |
+| `<prefix>_fahrzeug_prioritat` | Zahl oder null | Wirksame Priorität des Fahrzeugplatzes nach EVMS-Ersatz; null heißt ungültig |
+
+Die Attribute gehören zum selben Schnappschuss wie `<prefix>_zuordnung_id`. Bei
+`zuordnung_art` `gast` oder `keine` sind die vier Fahrzeugattribute null, und HEMS
+wendet das Ladepunktprofil an. Bei `fahrzeug` und aktivem Fahrzeugprofil ergibt ein
+null-Wert bei Ladeplan oder Priorität 0 W mit Grund `fahrzeugprofil_ungueltig`.
 HEMS liest die Fahrzeughelfer nicht selbst. Ist ein Fahrzeugwert ohne Ersatz
 ungültig, meldet EVMS ihn als ungültig. Bei einer technischen Grenze oder der
 Freigabe gibt HEMS dann immer 0 W vor, bei Ladeplan oder Priorität nur bei
@@ -70,10 +83,11 @@ dessen Freigabe aktiv sein, unabhängig vom aktiven Profil. Ein Gast benötigt n
 die Ladepunktfreigabe.
 
 HEMS zeigt in `sensor.hems_schnittstelle` je Ladepunkt das aktive Profil, die
-wirksamen Werte und deren Quelle an. EVMS zeigt in `sensor.evms_schnittstelle` den
-zugeordneten Fahrzeugplatz und das reale Fahrzeug. Beide Ingress-Oberflächen
-stellen dies ebenfalls dar. Attributnamen werden mit der Implementierung im
-Vertrag ergänzt. Eine Übersteuerung je Vorgang ist in V1 nicht vorgesehen.
+wirksamen Werte und deren Quelle an; die Felder stehen im Abschnitt „Zusatzfelder der
+geplanten Wallbox-Klasse“ des [Watt-Ladeprotokolls](charging_protocol.md). EVMS zeigt
+in `sensor.evms_schnittstelle` Zuordnungsart, Fahrzeugplatz und reales Fahrzeug
+(Tabelle oben). Beide Ingress-Oberflächen stellen dies ebenfalls dar. Eine
+Übersteuerung je Vorgang ist in V1 nicht vorgesehen.
 
 HEMS verteilt die Wattbudgets anhand der wirksamen Einstellungen. Der Befehlsweg
 bleibt HEMS → EVMS → Provider. Fahrzeug- und Hardwaregrenzen gelten bei beiden

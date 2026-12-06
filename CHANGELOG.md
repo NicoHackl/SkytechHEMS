@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 06.12.2026 (Feldnamen Wallbox-Klasse)
+
+- Zusatzfelder in `ladeziele` (Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund, Quelle je Feld) im Watt-Ladeprotokoll 1 festgelegt, additiv und optional. EVMS-Attribute (Zuordnungsart, Fahrzeugplatz, Fahrzeugname, Ladeplan, Priorität) im Vertrag HEMS-EVMS 0.13. Noch nicht implementiert.
+
 ### Dokumentation — 06.12.2026 (Ampere-Umrechnung)
 
 - Wallbox-Klasse: Umrechnung Watt → Strom/Phasen und Istleistung liegt beim Wallbox-Provider (offener Punkt dort).
