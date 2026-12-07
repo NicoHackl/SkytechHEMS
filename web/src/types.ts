@@ -425,6 +425,9 @@ export interface ConfigDevice {
   /* binary (min_runtime_s/min_offtime_s auch wallbox) */
   switch_entity?: string
   power_actual_entity?: string
+  /* Bereich „Energie“ (D-075): controllable, binary (Zähler) und wallbox (Kennzeichen) */
+  energy_entity?: string
+  energy_in_house?: boolean
   power_w?: number | null
   on_reserve_w?: number | null
   min_runtime_s?: number | null

@@ -17,6 +17,8 @@ Zusätzlich zu den hier beschriebenen Feldern und Entitäten gelten die
 | Feld | Pflicht | Default | Funktion beziehungsweise zugehörige Entität |
 |---|---:|---|---|
 | `actual_power_entity` | ja | – | Vollständige Entity-ID des nur gelesenen Ist-Leistungssensors in Watt |
+| `energy_entity` | nein | leer | Energiezähler in kWh oder Wh für die Grundlast (Bereich „Energie“, D-075) |
+| `energy_in_house` | nein | `true` | Steckt das Gerät im Gesamtzähler des Hausverbrauchs? |
 | `technical_minimum` | ja | Formular `0` | Fallback für `min_technisch_<u>`; endlich und `>= 0` |
 | `technical_maximum` | ja | Formular `0` | Fallback für `max_technisch_<u>`; endlich, `> 0` und `>= technical_minimum` |
 | `increase_delay_s` | ja | Formular `60` | Fallback für `hoch_regelzeit_s`; endlich und `>= 0` |

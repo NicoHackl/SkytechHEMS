@@ -48,45 +48,60 @@ OPTIONS = {
 }
 STATES = {"sensor.haus": {"state": "500", "attributes": {"unit_of_measurement": "W"}}}
 
+# Bereich „Energie“ (D-075): Gesamtzähler und je Gerät Zähler bzw. Kennzeichen.
+E_OPTIONS = {**OPTIONS, "tariff_house_load_energy_entity": "sensor.haus_zaehler"}
+E_DEVICES = [
+    {**DEVICES[0], "energy_entity": "sensor.elwa_zaehler"},
+    {**DEVICES[1], "energy_in_house": False},
+    {**DEVICES[2], "energy_entity": "sensor.uv1_zaehler"},
+    {**DEVICES[3], "energy_in_house": False},
+    {**DEVICES[4], "tariff_charge_energy_entity": "sensor.ac_laden", "tariff_discharge_energy_entity": "sensor.ac_entladen"},
+    DEVICES[5],
+]
+_KWH = {"state": "1", "attributes": {"unit_of_measurement": "kWh"}}
+E_STATES = {**STATES, **{entity: _KWH for entity in ("sensor.haus_zaehler", "sensor.elwa_zaehler", "sensor.uv1_zaehler",
+                                                     "sensor.ac_laden", "sensor.ac_entladen")}}
+
 
 # ---------------------------------------------------------------------------
 # Rollen und Grundlast
 # ---------------------------------------------------------------------------
 
 def test_roles_for_reference_installation():
-    specs, terms, notes = build_roles(OPTIONS, DEVICES, STATES)
+    specs, terms, notes = build_roles(E_OPTIONS, E_DEVICES, E_STATES)
     roles = {spec.role: spec for spec in specs}
-    assert set(roles) == {
-        "hausverbrauch", "pv_ist", "preis", "pv_prognose_heute",
-        "verbraucher_ist:heizstab", "verbraucher_ist:wallbox_1", "verbraucher_ist:heizlufter_1",
-        "verbraucher_schaltzustand:heizlufter_2",
-        "speicher_soc:acspeicher1", "speicher_leistung:acspeicher1",
-        "speicher_soc:e3dc_speicher", "speicher_leistung:e3dc_speicher", "grundlast",
-        "nutzbar", "reichweite", "netzladen_zulaessig",
-        "netzladen_zulaessig:acspeicher1", "netzladen_zulaessig:e3dc_speicher",
-        *(f"rang:{device['name']}" for device in DEVICES),
-    }
-    assert roles["rang:heizstab"].entity_id == "hems.rang_heizstab"
-    assert roles["rang:heizstab"].source == "hems" and roles["rang:heizstab"].unit is None
-    assert roles["hausverbrauch"].unit == "W" and roles["pv_ist"].unit is None
+    assert notes == []
+    assert {"hausverbrauch", "hausverbrauch_energie", "grundlast", "geraet_energie:heizstab",
+            "geraet_energie:heizlufter_1", "verbraucher_ist:heizstab", "verbraucher_schaltzustand:heizlufter_2",
+            "speicher_laden_energie:acspeicher1", "speicher_entladen_energie:acspeicher1",
+            "im_haus:heizstab", "im_haus:wallbox_1", "rang:heizstab"} <= set(roles)
+    assert roles["geraet_energie:heizstab"].counter and roles["im_haus:heizstab"].source == "hems"
+    assert roles["rang:heizstab"].entity_id == "hems.rang_heizstab" and roles["rang:heizstab"].unit is None
     assert roles["grundlast"].entity_id == "hems.grundlast_w" and roles["grundlast"].source == "hems"
-    assert roles["speicher_soc:e3dc_speicher"].quantity == "ladezustand"
-    # Der E3DC steckt nicht im Hausverbrauch: kein Summand. Der Marstek schon.
-    by_role = {term.role: term for term in terms}
-    assert "speicher_leistung:e3dc_speicher" not in by_role
-    assert by_role["speicher_leistung:acspeicher1"].sign == -1.0
-    assert by_role["verbraucher_schaltzustand:heizlufter_2"].factor == 1500 and notes == []
+    # Energie statt Leistung: Zähler der enthaltenen Geräte, Speicher laden −, entladen +.
+    assert {(term.role, term.sign, term.kind) for term in terms} == {
+        ("geraet_energie:heizstab", -1.0, "counter"), ("geraet_energie:heizlufter_1", -1.0, "counter"),
+        ("speicher_laden_energie:acspeicher1", -1.0, "counter"),
+        ("speicher_entladen_energie:acspeicher1", 1.0, "counter")}
 
 
-def test_roles_without_house_load_or_with_split_battery_sensors():
-    specs, terms, notes = build_roles({**OPTIONS, "tariff_house_load_entity": ""}, DEVICES, STATES)
+def test_roles_without_counters_have_no_grundlast():
+    specs, terms, notes = build_roles(OPTIONS, E_DEVICES, E_STATES)
     assert "grundlast" not in {spec.role for spec in specs} and terms == []
-    assert "Ohne Hausverbrauch-Sensor keine Grundlast" in notes
-    split = [*DEVICES[:4], {**DEVICES[4], "power_entity": "", "charge_power_entity": "sensor.l",
-                             "discharge_power_entity": "sensor.e"}]
-    specs, terms, notes = build_roles(OPTIONS, split, STATES)
+    assert "Ohne Gesamtzähler Hausverbrauch keine Grundlast" in notes
+    # Nur echte Zähler: ein enthaltenes Gerät ohne Zähler macht die Grundlast unbestimmbar.
+    without = [{**E_DEVICES[0], "energy_entity": ""}, *E_DEVICES[1:]]
+    specs, terms, notes = build_roles(E_OPTIONS, without, E_STATES)
     assert "grundlast" not in {spec.role for spec in specs}
-    assert any("getrennte Lade-/Entladesensoren" in note for note in notes)
+    assert any("heizstab" in note and "keinen Energiezähler" in note for note in notes)
+    battery = [*E_DEVICES[:4], {**E_DEVICES[4], "tariff_discharge_energy_entity": ""}, E_DEVICES[5]]
+    specs, _, notes = build_roles(E_OPTIONS, battery, E_STATES)
+    assert "grundlast" not in {spec.role for spec in specs}
+    assert any("Lade- und Entladezähler" in note for note in notes)
+    # Wallbox im Gesamtzähler: ihre HEMS-Energiereihe wird abgezogen.
+    wallbox = [*E_DEVICES, {"name": "garage", "class": "wallbox", "charging_backend": "evms"}]
+    _, terms, notes = build_roles(E_OPTIONS, wallbox, E_STATES)
+    assert ("energie:garage", -1.0, "series") in {(term.role, term.sign, term.kind) for term in terms}
 
 
 def _slots(count=3):
@@ -95,26 +110,28 @@ def _slots(count=3):
 
 
 def test_grundlast_formula_and_gaps():
-    # Je Minute (Vertrag 0.3): volle Abdeckung 60 s, Minimum 48 s.
-    slots = _slots()
-    full = 60.0
-    values = {
-        "hausverbrauch": {slot: RoleValue(12.0, full, "W") for slot in slots},
-        "verbraucher_ist:heizstab": {slot: RoleValue(0.0, full, "W") for slot in slots},
-        "verbraucher_schaltzustand:heizlufter_2": {slot: RoleValue(0.5, full, None) for slot in slots},
-        "speicher_leistung:acspeicher1": {slot: RoleValue(-1101.0, full, "W") for slot in slots},
-    }
-    values["hausverbrauch"][slots[1]] = RoleValue(12.0, 30.0, "W")             # lückenhaft
-    del values["verbraucher_ist:heizstab"][slots[2]]                            # fehlt
-    terms = [GrundlastTerm("verbraucher_ist:heizstab", -1.0),
-             GrundlastTerm("verbraucher_schaltzustand:heizlufter_2", -1.0, 1500, needs_watt=False),
-             GrundlastTerm("speicher_leistung:acspeicher1", -1.0)]
-    times, results, reason = compute_grundlast(values, terms, slots)
-    # Beispiel vom 12.10.2026: Haus 12 W, Marstek entlädt 1101 W → 1113 W, minus 750 W Heizlüfter.
-    assert reason is None and times == [slots[0]] and results == [363.0]
+    slot = datetime(2026, 10, 12, 18, 0, tzinfo=UTC)
+    minutes = [slot + timedelta(minutes=i) for i in range(15)]
+    later = slot + timedelta(minutes=15)
 
-    values["verbraucher_ist:heizstab"] = {slot: RoleValue(1.0, full, "kW") for slot in slots}
-    assert "erwartet W" in compute_grundlast(values, terms, slots)[2]
+    def counter(per_minute, unit="kWh", start=slot):
+        return {start + timedelta(minutes=i): RoleValue(None, 60.0, unit, 1, per_minute) for i in range(15)}
+
+    values = {
+        # Haus 0,5 kWh je 15 min, Heizstab 50 Wh, Speicher lädt 20 Wh und entlädt 10 Wh.
+        "hausverbrauch_energie": {**counter(0.5 / 15), **counter(0.5 / 15, start=later)},
+        "geraet_energie:heizstab": {**counter(50 / 15, "Wh"), **counter(50 / 15, "Wh", start=later)},
+        "speicher_laden_energie:a": counter(0.02 / 15),
+        "speicher_entladen_energie:a": counter(0.01 / 15),
+        "energie:garage": {m: RoleValue(10.0, 60.0, "Wh", 1) for m in minutes},
+    }
+    terms = [GrundlastTerm("geraet_energie:heizstab", -1.0), GrundlastTerm("speicher_laden_energie:a", -1.0),
+             GrundlastTerm("speicher_entladen_energie:a", 1.0), GrundlastTerm("energie:garage", -1.0, "series")]
+    times, results, reason = compute_grundlast(values, terms, [slot, later])
+    # (500 − 50 − 20 + 10 − 150) Wh in 15 min = 290 Wh → 1160 W. Der zweite Slot fehlt (Speicher, Wallbox).
+    assert reason is None and times == [slot] and results == [pytest.approx(1160.0, abs=0.5)]
+    del values["hausverbrauch_energie"][minutes[7]]
+    assert compute_grundlast(values, terms, [slot])[0] == []
 
 
 # ---------------------------------------------------------------------------
@@ -228,7 +245,8 @@ def test_sync_reconciles_roles_and_swaps_sensors():
     price = parse_price_curve(price_state(), "auto", NOW)
     status = asyncio.run(sync.tick(NOW, STATES, price, None, {}))
     client = sync.client
-    assert status["verbunden"] and status["grund"] is None and len(status["rollen"]) == 18 + len(DEVICES)
+    assert status["verbunden"] and status["grund"] is None
+    assert len(status["rollen"]) == len(build_roles(OPTIONS, DEVICES, STATES)[0])
     assert client.assignments["hausverbrauch"][1] == "sensor.haus"
     assert [run["kind"] for run in client.runs] == ["preis"]
     # Gleiche Kurve: kein zweiter Lauf.
@@ -279,23 +297,26 @@ def test_sync_pv_run_throttling_and_grundlast():
     asyncio.run(sync.tick(NOW, STATES, None, curve, details))
     assert len(sync.client.runs) == 2
 
-    # Grundlast je Minute: ohne Werte nichts, mit vollständigen Werten genau die abgeschlossenen Minuten.
+    # Grundlast je 15-min-Slot (D-075): ohne Werte nichts; der Slot 17:45–18:00 ist abgeschlossen
+    # (NOW 18:05, Verzögerung 2 min), 18:00–18:15 noch nicht.
     assert sync.client.values == []
-    minute = datetime(2026, 10, 12, 17, 58, tzinfo=UTC)
-    data = {role: {minute: RoleValue(0.0, 60.0, "W")} for role in
-            ("verbraucher_ist:heizstab", "verbraucher_ist:wallbox_1", "verbraucher_ist:heizlufter_1",
-             "speicher_leistung:acspeicher1")}
-    data["hausverbrauch"] = {minute: RoleValue(450.0, 60.0, "W")}
-    data["verbraucher_schaltzustand:heizlufter_2"] = {minute: RoleValue(0.0, 60.0, None)}
-    # Zu spät für diese Minute: noch nicht abgeschlossen (NOW 18:05, Verzögerung 2 min → bis 18:03).
-    data["hausverbrauch"][datetime(2026, 10, 12, 18, 3, tzinfo=UTC)] = RoleValue(1.0, 60.0, "W")
-    sync.client.minute_data = data
-    sync.client.last = datetime(2026, 10, 12, 17, 55, tzinfo=UTC)
-    sync._grundlast_from = None
-    asyncio.run(sync.tick(NOW, STATES, None, None, {}))
-    sensor_id, times, values = sync.client.values[0]
-    assert sensor_id == sync.client.sensors["hems.grundlast_w"][0] and times == [minute] and values == [450.0]
-    assert sync.status.grundlast_bis == "12.10.2026 19:59"
+    sync2, _ = _sync(options=E_OPTIONS, devices=E_DEVICES)
+    asyncio.run(sync2.tick(NOW, E_STATES, None, None, {}))
+    slot = datetime(2026, 10, 12, 17, 45, tzinfo=UTC)
+    data = {}
+    for role, per_minute in (("hausverbrauch_energie", 0.03), ("geraet_energie:heizstab", 0.0),
+                             ("geraet_energie:heizlufter_1", 0.0), ("speicher_laden_energie:acspeicher1", 0.0),
+                             ("speicher_entladen_energie:acspeicher1", 0.0)):
+        data[role] = {slot + timedelta(minutes=i): RoleValue(None, 60.0, "kWh", 1, per_minute) for i in range(15)}
+    sync2.client.minute_data = data
+    sync2.client.last = datetime(2026, 10, 12, 17, 44, tzinfo=UTC)
+    sync2._grundlast_from = None
+    sync2.client.values.clear()
+    asyncio.run(sync2.tick(NOW, E_STATES, None, None, {}))
+    sensor_id, times, values = sync2.client.values[0]
+    assert sensor_id == sync2.client.sensors["hems.grundlast_w"][0]
+    assert times == [slot + timedelta(minutes=i) for i in range(15)] and values == [pytest.approx(1800.0)] * 15
+    assert sync2.status.grundlast_bis == "12.10.2026 20:00"
 
 
 def test_sync_reports_errors_and_missing_password():
@@ -329,8 +350,10 @@ def test_roles_for_grid_and_energy_meters_with_unit_check():
     options = {**OPTIONS, "tariff_grid_power_entity": "sensor.netz", "tariff_grid_import_energy_entity": "sensor.bezug",
                "tariff_grid_export_energy_entity": "sensor.einspeisung", "pv_actual_energy_entity": "sensor.pv_zaehler",
                "tariff_house_load_energy_entity": "sensor.haus_zaehler"}
-    devices = [*DEVICES[:5], {**DEVICES[5], "tariff_charge_energy_entity": "sensor.e3dc_laden",
-                              "tariff_discharge_energy_entity": "sensor.e3dc_entladen"}]
+    devices = [*({**d, "energy_in_house": False} for d in DEVICES[:4]), DEVICES[4],
+               {**DEVICES[5], "tariff_charge_energy_entity": "sensor.e3dc_laden",
+                "tariff_discharge_energy_entity": "sensor.e3dc_entladen"}]
+    devices[4] = {**devices[4], "tariff_in_house_load": False}
     unit = lambda u: {"state": "1", "attributes": {"unit_of_measurement": u}}  # noqa: E731
     states = {**STATES, "sensor.netz": unit("W"), "sensor.bezug": unit("kWh"), "sensor.einspeisung": unit("Wh"),
               "sensor.pv_zaehler": unit("kWh"), "sensor.haus_zaehler": unit("kWh"),
@@ -345,7 +368,8 @@ def test_roles_for_grid_and_energy_meters_with_unit_check():
     assert "speicher_laden_energie:acspeicher1" not in roles
 
     # Falsche Einheiten: Rolle wird nicht zugeordnet, Hinweis statt Datenmüll (Fall 13.10.2026).
-    wrong = {**states, "sensor.pv_ist": unit("kWh"), "sensor.bezug": unit("W"), "sensor.haus": unit("kW")}
+    wrong = {**states, "sensor.pv_ist": unit("kWh"), "sensor.bezug": unit("W"), "sensor.haus": unit("kW"),
+             "sensor.haus_zaehler": unit("W")}
     specs, terms, notes = build_roles(options, devices, wrong)
     roles = {spec.role for spec in specs}
     assert "pv_ist" not in roles and "netz_bezug_energie" not in roles and "hausverbrauch" not in roles
@@ -355,45 +379,48 @@ def test_roles_for_grid_and_energy_meters_with_unit_check():
 
 
 def test_sync_marks_counters_and_grundlast_progress_skips_gaps():
-    sync, ticks = _sync(options={**OPTIONS, "pv_actual_energy_entity": "sensor.pv_zaehler"})
-    states = {**STATES, "sensor.pv_zaehler": {"state": "1", "attributes": {"unit_of_measurement": "kWh"}}}
+    sync, ticks = _sync(options={**E_OPTIONS, "pv_actual_energy_entity": "sensor.pv_zaehler"}, devices=E_DEVICES)
+    states = {**E_STATES, "sensor.pv_zaehler": _KWH}
     asyncio.run(sync.tick(NOW, states, None, None, {}))
     assert sync.client.counters["sensor.pv_zaehler"] is True and sync.client.counters["sensor.haus"] is False
     # Ohne echte Grundlast in Data Insight: Start 10 Tage zurück, je Takt höchstens 2 Tage in Tagesblöcken.
-    assert sync._grundlast_from == NOW.replace(second=0) - insight_sync.MAX_BACKFILL \
-        + insight_sync.BACKFILL_PER_TICK - insight_sync.MINUTE_DELAY
-    # Eine Lücke ohne Werte hält den Fortschritt nicht auf.
-    for _ in range(5):
+    start = insight_sync._floor_slot(NOW - insight_sync.MAX_BACKFILL)
+    assert sync._grundlast_from == start + insight_sync.BACKFILL_PER_TICK - insight_sync.SLOT
+    # Eine Lücke ohne Werte hält den Fortschritt nicht auf; der jüngste Slot bleibt offen.
+    for _ in range(6):
         asyncio.run(sync.tick(NOW, states, None, None, {}))
-    assert sync._grundlast_from == NOW.replace(second=0) - 2 * insight_sync.MINUTE_DELAY
+    assert sync._grundlast_from == insight_sync._floor_slot(NOW - insight_sync.MINUTE_DELAY) - insight_sync.SLOT
 
 
-def test_grundlast_skips_minutes_without_house_raw_values():
-    minute = _slots(1)[0]
-    values = {"hausverbrauch": {minute: RoleValue(5935.0, 60.0, "W", 0)}}  # nur fortgeführt (DI-Ausfall)
-    assert compute_grundlast(values, [], [minute])[0] == []
-    values["hausverbrauch"][minute] = RoleValue(5935.0, 60.0, "W", 17)
-    assert compute_grundlast(values, [], [minute])[1] == [5935.0]
+def test_grundlast_nur_mit_passender_zaehlereinheit():
+    slot = datetime(2026, 10, 12, 18, 0, tzinfo=UTC)
+    values = {"hausverbrauch_energie": {slot + timedelta(minutes=i): RoleValue(None, 60.0, "W", 1, 5.0)
+                                         for i in range(15)}}
+    assert compute_grundlast(values, [], [slot])[0] == []
+    values = {"hausverbrauch_energie": {slot + timedelta(minutes=i): RoleValue(None, 60.0, "Wh", 1, 5.0)
+                                         for i in range(15)}}
+    assert compute_grundlast(values, [], [slot]) == ([slot], [300.0], None)
 
 
-def test_sync_heals_missing_grundlast_minutes_later():
-    sync, ticks = _sync()
-    asyncio.run(sync.tick(NOW, STATES, None, None, {}))       # Abgleich, Grundlast-Fortschritt gesetzt
-    gap = datetime(2026, 10, 12, 12, 30, tzinfo=UTC)          # vor 5,5 h: damals fehlten die Quellen
+def test_sync_heals_missing_grundlast_slots_later():
+    sync, ticks = _sync(options=E_OPTIONS, devices=E_DEVICES)
+    asyncio.run(sync.tick(NOW, E_STATES, None, None, {}))
+    gap = datetime(2026, 10, 12, 12, 30, tzinfo=UTC)          # vor 5,5 h: damals fehlten die Zähler
     sync._grundlast_from = datetime(2026, 10, 12, 18, 0, tzinfo=UTC)
-    full = {role: {gap: RoleValue(0.0, 60.0, "W", 3)} for role in
-            ("verbraucher_ist:heizstab", "verbraucher_ist:wallbox_1", "verbraucher_ist:heizlufter_1",
-             "speicher_leistung:acspeicher1")}
-    full["hausverbrauch"] = {gap: RoleValue(640.0, 60.0, "W", 30)}
-    full["verbraucher_schaltzustand:heizlufter_2"] = {gap: RoleValue(0.0, 60.0, None, 0)}
+    full = {}
+    for role, per_minute in (("hausverbrauch_energie", 0.01), ("geraet_energie:heizstab", 0.0),
+                             ("geraet_energie:heizlufter_1", 0.0), ("speicher_laden_energie:acspeicher1", 0.0),
+                             ("speicher_entladen_energie:acspeicher1", 0.0)):
+        full[role] = {gap + timedelta(minutes=i): RoleValue(None, 60.0, "kWh", 1, per_minute) for i in range(15)}
     sync.client.minute_data = full
     sync.client.values.clear()
     ticks["t"] = insight_sync.HEAL_INTERVAL_S + 1
     asyncio.run(sync._heal_grundlast(NOW))
     sensor_id = sync.client.sensors["hems.grundlast_w"][0]
-    assert (sensor_id, [gap], [640.0]) in sync.client.values
-    # Steht die Minute schon in Data Insight, wird sie nicht erneut geschrieben.
-    full["grundlast"] = {gap: RoleValue(640.0, 60.0, "W", 1)}
+    assert any(entry[0] == sensor_id and entry[1][0] == gap and entry[2][0] == pytest.approx(600.0)
+               for entry in sync.client.values)
+    # Steht der Slot schon in Data Insight, wird er nicht erneut geschrieben.
+    full["grundlast"] = {gap: RoleValue(600.0, 60.0, "W", 1)}
     sync.client.values.clear()
     ticks["t"] = 2 * insight_sync.HEAL_INTERVAL_S + 2
     asyncio.run(sync._heal_grundlast(NOW))
@@ -429,10 +456,11 @@ def test_integration_against_data_insight_database():
         async def host():
             return url.hostname
 
-        options = {**OPTIONS, "insight_port": url.port, "insight_password": password}
+        options = {**E_OPTIONS, "insight_port": url.port, "insight_password": password}
         states = {entity: {"state": "0", "attributes": {"unit_of_measurement": "W"}}
                   for entity in ("sensor.haus", "sensor.elwa_ist", "sensor.ac_leistung")}
-        devices = [DEVICES[0], DEVICES[4]]
+        states.update({entity: _KWH for entity in ("sensor.haus_zaehler", "sensor.elwa_zaehler")})
+        devices = [E_DEVICES[0], {**DEVICES[4], "tariff_in_house_load": False}]
         sync = InsightSync(options, devices, resolve_host=host, database=url.path.lstrip("/"))
         now = datetime.now(UTC)
         price = parse_price_curve(price_state(start=now.replace(minute=0, second=0, microsecond=0)
@@ -449,12 +477,13 @@ def test_integration_against_data_insight_database():
         slot = slot.replace(minute=slot.minute - slot.minute % 15)
         ids = {row[0]: row[1] for row in await (await admin.execute(
             "SELECT entity_id, id FROM skytech.sensor")).fetchall()}
-        for entity, value in (("sensor.haus", 900.0), ("sensor.elwa_ist", 0.0), ("sensor.ac_leistung", -300.0)):
+        # Zähler: Haus 0,03 kWh je Minute (1800 W), Heizstab 0,005 kWh (300 W).
+        for entity, growth in (("sensor.haus_zaehler", 0.03), ("sensor.elwa_zaehler", 0.005)):
             for minute in range(15):
                 await admin.execute(
-                    "INSERT INTO skytech.messwert_1min (zeit, sensor_id, mittel, minimum, maximum, letzter, anzahl, "
-                    "abdeckung_s) VALUES (%s, %s, %s, %s, %s, %s, 1, 60)",
-                    (slot + timedelta(minutes=minute), ids[entity], value, value, value, value))
+                    "INSERT INTO skytech.messwert_1min (zeit, sensor_id, mittel, minimum, maximum, letzter, zuwachs, "
+                    "anzahl, abdeckung_s) VALUES (%s, %s, 1, 1, 1, 1, %s, 1, 60)",
+                    (slot + timedelta(minutes=minute), ids[entity], growth))
         sync._last_reconcile = None
         sync._grundlast_from = slot              # sonst begänne das Nachrechnen 10 Tage zurück
         status = await sync.tick(now, states, price, None, {})
@@ -462,9 +491,9 @@ def test_integration_against_data_insight_database():
         rows = await (await admin.execute(
             "SELECT zeit, wert FROM skytech.messwert m JOIN skytech.sensor s ON s.id = m.sensor_id "
             "WHERE s.entity_id = 'hems.grundlast_w' ORDER BY zeit")).fetchall()
-        # Je Minute: 900 − 0 − (−300), für alle 15 Minuten des Slots.
+        # Je 15-min-Slot aus Energie: (450 − 75) Wh → 1500 W, in jede Minute des Slots.
         assert [(row[0], row[1]) for row in rows if slot <= row[0] < slot + timedelta(minutes=15)] == [
-            (slot + timedelta(minutes=i), 1200.0) for i in range(15)]
+            (slot + timedelta(minutes=i), 1500.0) for i in range(15)]
         # Fortschritt nur aus echten Rohwerten: eine Minute mit anzahl = 0 zählt nicht.
         for minute, count in ((slot, 1), (slot + timedelta(minutes=1), 0)):
             await admin.execute(
@@ -548,7 +577,7 @@ def test_energie_der_abgeschlossenen_minute_nur_fuer_wallboxen():
     roles = {spec.role: spec for spec in specs}
     assert roles["energie:garage"].entity_id == "hems.energie_garage" and roles["energie:garage"].unit == "Wh"
     assert "energie:heizstab" not in roles and "grundlast" not in roles
-    assert any("Wallbox ohne Istleistungssensor" in note for note in notes)
+    assert "Ohne Gesamtzähler Hausverbrauch keine Grundlast" in notes
 
     sync, _ = _sync(devices=devices)
     asyncio.run(sync.tick(NOW, STATES, None, None, {}))

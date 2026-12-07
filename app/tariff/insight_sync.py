@@ -8,15 +8,15 @@ Was hier entschieden wird – die Datenbank selbst spricht nur `insight_client`:
    Leistungsrollen nur mit W, Zählerrollen nur mit kWh/Wh – sonst ein Hinweis.
 2. **Preis- und PV-Läufe:** ein Preislauf, wenn sich die Kurve geändert hat; ein
    PV-Lauf stündlich oder bei geänderter Kurve, höchstens alle 15 min.
-3. **Grundlast:** `hems.grundlast_w` je abgeschlossener Minute aus den in
-   Data Insight aufgezeichneten Minutenwerten der Einzelsensoren. Dieselbe
-   Rechnung füllt Lücken nach einem Ausfall (höchstens 10 Tage zurück). Der
-   Fortschritt zählt nur echte Rohwerte, Data Insight führt hems.* nicht fort.
+3. **Grundlast (D-075, Vertrag 0.6):** `hems.grundlast_w` je abgeschlossenem
+   15-min-Slot aus Energie, geschrieben als gleicher Wert in jede der 15 Minuten.
+   Dieselbe Rechnung füllt Lücken nach einem Ausfall (höchstens 10 Tage zurück).
 
-Grundlast = Hausverbrauch − Σ Istleistung der HEMS-Verbraucher
-            − Σ Leistung der Speicher mit `tariff_in_house_load` (positiv = laden).
-Der Hausverbrauch-Sensor dieser Anlage (E3DC) enthält alle Überschussverbraucher
-und die Netto-Leistung der AC-Speicher, nicht aber den E3DC-Akku.
+Grundlast = (Zuwachs Gesamtzähler Hausverbrauch
+             − Σ Energie der Geräte mit `energy_in_house`
+             − Σ Ladeenergie + Σ Entladeenergie der Speicher mit `tariff_in_house_load`) / 15 min.
+Nur echte Zähler zählen: ein als enthalten markiertes Gerät ohne Energiezähler macht die
+Grundlast unbestimmbar. Wallboxen liefern ihre Energie über `hems.energie_<geraet>`.
 
 Ein Fehler hier betrifft nur die Speicherung, nie den Regelzyklus und nie die
 Anzeige des Preis- und Prognosemoduls.
@@ -81,12 +81,15 @@ class RoleSpec:
 
 @dataclass
 class GrundlastTerm:
-    """Ein Summand der Grundlast: Rolle, Vorzeichen, Faktor (z. B. Leistung × Schaltanteil)."""
+    """Ein Summand der Grundlast in Energie: Rolle, Vorzeichen und Art der Quelle.
+
+    `counter` = HA-Zähler (Zuwachs je Minute in Wh oder kWh), `series` = HEMS-Reihe mit
+    der Energie je Minute in Wh (`hems.energie_<geraet>`).
+    """
 
     role: str
     sign: float
-    factor: float = 1.0
-    needs_watt: bool = True
+    kind: str = "counter"
 
 
 @dataclass
@@ -144,7 +147,7 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
         return True
 
     house = options.get("tariff_house_load_entity") or ""
-    house_ok = add("hausverbrauch", house, "HEMS Hausverbrauch", "verbraucher", "leistung", POWER_UNITS)
+    add("hausverbrauch", house, "HEMS Hausverbrauch", "verbraucher", "leistung", POWER_UNITS)
     add("pv_ist", options.get("pv_actual_entity") or "", "HEMS PV-Leistung", "pv", "leistung", POWER_UNITS)
     # Netzanschluss und Energiezähler (Vertrag 0.3): nur Datenerhebung.
     add("netz_leistung", options.get("tariff_grid_power_entity") or "", "HEMS Netzleistung", "netz", "leistung",
@@ -162,9 +165,10 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
     add("pv_prognose_rest_heute", options.get("pv_today_remaining_entity") or "",
         "HEMS PV-Prognose Rest heute", "pv", "energie")
 
-    grundlast_ok = house_ok
-    if not house:
-        notes.append("Ohne Hausverbrauch-Sensor keine Grundlast")
+    house_energy = options.get("tariff_house_load_energy_entity") or ""
+    grundlast_ok = bool(house_energy) and any(spec.role == "hausverbrauch_energie" for spec in specs)
+    if not house_energy:
+        notes.append("Ohne Gesamtzähler Hausverbrauch keine Grundlast")
     for device in devices:
         name = device.get("name") or ""
         label = device.get("label") or name
@@ -173,47 +177,49 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
             grundlast_ok = False
             continue
         cls = device.get("class")
-        if cls == "wallbox":
-            # Eine Wallbox hat keinen Istleistungssensor in Home Assistant: ihre Last
-            # ist für die Grundlast nicht abziehbar. Ehrlich ohne Grundlast statt falsch.
-            notes.append(f"Gerät {name!r}: Wallbox ohne Istleistungssensor – keine Grundlast")
-            grundlast_ok = False
-        elif cls == "controllable":
-            if not add(f"verbraucher_ist:{name}", device.get("actual_power_entity") or "",
-                       f"HEMS {label} Istleistung", "verbraucher", "leistung", POWER_UNITS):
-                grundlast_ok = False
-            terms.append(GrundlastTerm(f"verbraucher_ist:{name}", -1.0))
+        in_house = device.get("energy_in_house", True) is not False
+        # Leistungsrollen bleiben reine Datenerhebung; die Grundlast rechnet mit Energie.
+        if cls == "controllable" and device.get("actual_power_entity"):
+            add(f"verbraucher_ist:{name}", device["actual_power_entity"], f"HEMS {label} Istleistung",
+                "verbraucher", "leistung", POWER_UNITS)
         elif cls == "binary":
             if device.get("power_actual_entity"):
-                if not add(f"verbraucher_ist:{name}", device["power_actual_entity"],
-                           f"HEMS {label} Istleistung", "verbraucher", "leistung", POWER_UNITS):
-                    grundlast_ok = False
-                terms.append(GrundlastTerm(f"verbraucher_ist:{name}", -1.0))
+                add(f"verbraucher_ist:{name}", device["power_actual_entity"], f"HEMS {label} Istleistung",
+                    "verbraucher", "leistung", POWER_UNITS)
             else:
                 add(f"verbraucher_schaltzustand:{name}", device.get("switch_entity") or "",
                     f"HEMS {label} Schaltzustand", "verbraucher", "zustand")
-                power = float(device.get("power_w") or 0.0)
-                terms.append(GrundlastTerm(f"verbraucher_schaltzustand:{name}", -1.0, power, needs_watt=False))
+        if cls in ("controllable", "binary"):
+            energy = device.get("energy_entity") or ""
+            has_energy = bool(energy) and add(f"geraet_energie:{name}", energy, f"HEMS {label} Energie",
+                                              "verbraucher", "energie", ENERGY_UNITS, counter=True)
+            if in_house and has_energy:
+                terms.append(GrundlastTerm(f"geraet_energie:{name}", -1.0))
+            elif in_house:
+                notes.append(f"Gerät {name!r} steckt im Gesamtzähler, hat aber keinen Energiezähler – "
+                             "keine Grundlast")
+                grundlast_ok = False
+        elif cls == "wallbox" and in_house:
+            terms.append(GrundlastTerm(f"energie:{name}", -1.0, kind="series"))
         elif cls == "battery":
             add(f"speicher_soc:{name}", device.get("soc_entity") or "", f"HEMS {label} Ladezustand",
                 "speicher", "ladezustand")
-            power_entity = device.get("power_entity") or ""
-            power_ok = bool(power_entity) and add(f"speicher_leistung:{name}", power_entity, f"HEMS {label} Leistung",
-                                                  "speicher", "leistung", POWER_UNITS)
-            add(f"speicher_laden_energie:{name}", device.get("tariff_charge_energy_entity") or "",
-                f"HEMS {label} Laden Energie", "speicher", "energie", ENERGY_UNITS, counter=True)
-            add(f"speicher_entladen_energie:{name}", device.get("tariff_discharge_energy_entity") or "",
-                f"HEMS {label} Entladen Energie", "speicher", "energie", ENERGY_UNITS, counter=True)
-            if device.get("tariff_in_house_load") and power_entity and not power_ok:
-                grundlast_ok = False
+            if device.get("power_entity"):
+                add(f"speicher_leistung:{name}", device["power_entity"], f"HEMS {label} Leistung",
+                    "speicher", "leistung", POWER_UNITS)
+            charge = add(f"speicher_laden_energie:{name}", device.get("tariff_charge_energy_entity") or "",
+                         f"HEMS {label} Laden Energie", "speicher", "energie", ENERGY_UNITS, counter=True)
+            discharge = add(f"speicher_entladen_energie:{name}", device.get("tariff_discharge_energy_entity") or "",
+                            f"HEMS {label} Entladen Energie", "speicher", "energie", ENERGY_UNITS, counter=True)
             if device.get("tariff_in_house_load"):
-                if not power_entity:
-                    notes.append(f"Speicher {name}: getrennte Lade-/Entladesensoren werden für die Grundlast "
-                                 "noch nicht unterstützt")
-                    grundlast_ok = False
+                if charge and discharge:
+                    # Laden erhöht den Hausverbrauch, Entladen senkt ihn.
+                    terms.append(GrundlastTerm(f"speicher_laden_energie:{name}", -1.0))
+                    terms.append(GrundlastTerm(f"speicher_entladen_energie:{name}", 1.0))
                 else:
-                    sign = -1.0 if (device.get("power_sign") or "positiv_laden") == "positiv_laden" else 1.0
-                    terms.append(GrundlastTerm(f"speicher_leistung:{name}", sign))
+                    notes.append(f"Speicher {name} steckt im Gesamtzähler, hat aber keine Lade- und "
+                                 "Entladezähler – keine Grundlast")
+                    grundlast_ok = False
 
     # Schalter des Netzladens (Phase P5): nur, wenn es die Helfer in HA gibt.
     for role, entity, name in (("schalter_netzladen_freigabe", FREIGABE_ENTITY, "HEMS Netzladen Freigabe"),
@@ -253,6 +259,10 @@ def build_roles(options: Dict[str, Any], devices: List[Dict[str, Any]], states: 
         if device.get("class") == "wallbox":
             specs.append(RoleSpec(f"energie:{name}", f"hems.energie_{name}", f"HEMS {label} Ladeenergie",
                                   "verbraucher", "energie", "Wh", source="hems"))
+        # Steckt das Gerät im Gesamtzähler? (seit 0.6, für Grundlast und Herkunftssicht)
+        if device.get("class") in ("controllable", "binary", "wallbox"):
+            specs.append(RoleSpec(f"im_haus:{name}", f"hems.im_haus_{name}", f"HEMS {label} im Gesamtzähler",
+                                  "sonstiges", "zustand", None, source="hems"))
     for device in batteries:
         specs.append(RoleSpec(f"netzladen_zulaessig:{device['name']}", f"hems.netzladen_zulaessig_{device['name']}",
                               f"HEMS {device.get('label') or device['name']} Netzladen zulässig",
@@ -275,36 +285,59 @@ def series_samples(analysis: Dict[str, Any]) -> Dict[str, Optional[float]]:
     return samples
 
 
+def _energy_wh(rows: Dict[datetime, Any], minutes: List[datetime], kind: str) -> Optional[float]:
+    """Energie in Wh über die Minuten; None, wenn eine Minute fehlt oder unbrauchbar ist."""
+    total = 0.0
+    for minute in minutes:
+        value = rows.get(minute)
+        if value is None:
+            return None
+        if kind == "series":
+            if value.mean is None:
+                return None
+            total += value.mean
+        else:
+            if value.growth is None or value.unit not in ENERGY_UNITS:
+                return None
+            total += value.growth * (1000.0 if value.unit == "kWh" else 1.0)
+    return total
+
+
 def compute_grundlast(values: Dict[str, Dict[datetime, Any]], terms: List[GrundlastTerm],
                       slots: List[datetime]) -> Tuple[List[datetime], List[float], Optional[str]]:
-    """Grundlast je Minute; Minuten mit fehlenden oder lückenhaften Werten (< 48 s) entfallen.
+    """Grundlast je 15-min-Slot in W aus Energie (D-075).
 
-    Ebenso Minuten, in denen der Hausverbrauch keinen einzigen Rohwert hatte (`count == 0`): Der
-    Sensor meldet im Betrieb alle paar Sekunden; ohne Meldung war die Aufzeichnung unterbrochen,
-    und die Werte sind nur fortgeführt (Referenzanlage 13.10.2026: 5635 W statt rund 2800 W).
+    Ein Slot entfällt, wenn für eine seiner 15 Minuten der Gesamtzähler oder ein Summand
+    fehlt. Rückgabe: Slot-Beginne und mittlere Leistung in W.
     """
-    for role in ["hausverbrauch"] + [term.role for term in terms if term.needs_watt]:
-        units = {value.unit for value in values.get(role, {}).values()}
-        if units and units != {"W"}:
-            return [], [], f"Rolle {role} hat die Einheit {', '.join(sorted(str(u) for u in units))}, erwartet W"
     times: List[datetime] = []
     results: List[float] = []
     for slot in slots:
-        house = values.get("hausverbrauch", {}).get(slot)
-        if house is None or house.mean is None or house.coverage_s < MIN_COVERAGE or house.count == 0:
+        minutes = [slot + MINUTE * index for index in range(15)]
+        total = _energy_wh(values.get("hausverbrauch_energie", {}), minutes, "counter")
+        if total is None:
             continue
-        total = house.mean
-        complete = True
         for term in terms:
-            value = values.get(term.role, {}).get(slot)
-            if value is None or value.mean is None or value.coverage_s < MIN_COVERAGE:
-                complete = False
+            energy = _energy_wh(values.get(term.role, {}), minutes, term.kind)
+            if energy is None:
+                total = None
                 break
-            total += term.sign * term.factor * value.mean
-        if complete:
+            total += term.sign * energy
+        if total is not None:
             times.append(slot)
-            results.append(round(total, 1))
+            results.append(round(total * 4.0, 1))  # Wh je 15 min → mittlere Leistung in W
     return times, results, None
+
+
+def _slot_minutes(times: List[datetime], results: List[float]) -> Tuple[List[datetime], List[float]]:
+    """Jeder Slotwert in jede seiner 15 Minuten – Data Insight führt hems.* nicht fort."""
+    minutes: List[datetime] = []
+    values: List[float] = []
+    for slot, value in zip(times, results):
+        for index in range(15):
+            minutes.append(slot + MINUTE * index)
+            values.append(value)
+    return minutes, values
 
 
 class InsightSync:
@@ -479,43 +512,37 @@ class InsightSync:
             self.status.grundlast_grund = "Grundlast nicht konfiguriert"
             return
         assert self.client is not None
-        # Letzte vollständig verfügbare Minute: ihr Ende liegt mindestens MINUTE_DELAY zurück.
-        end = _floor_minute(now - MINUTE_DELAY)
+        # Letzter vollständiger Slot: sein Ende liegt mindestens MINUTE_DELAY zurück.
+        stop = _floor_slot(now - MINUTE_DELAY)
         if self._grundlast_from is None:
-            # Fortschritt nur aus echten Rohwerten (anzahl > 0), nie aus fortgeführten Minuten.
             last = await self.client.last_minute(GRUNDLAST_ROLE)
             if last is not None:
-                self.status.grundlast_bis = format_berlin(last + MINUTE)
-            self._grundlast_from = (last + MINUTE) if last is not None else _floor_minute(now - MAX_BACKFILL)
-        start = max(self._grundlast_from, _floor_minute(now - MAX_BACKFILL))
-        stop = min(end, start + BACKFILL_PER_TICK)
-        roles = ["hausverbrauch"] + [term.role for term in self._terms]
+                self.status.grundlast_bis = format_berlin(_floor_slot(last) + SLOT)
+            self._grundlast_from = (_floor_slot(last) + SLOT) if last is not None else _floor_slot(now - MAX_BACKFILL)
+        start = max(self._grundlast_from, _floor_slot(now - MAX_BACKFILL))
+        stop = min(stop, start + BACKFILL_PER_TICK)
+        roles = ["hausverbrauch_energie"] + [term.role for term in self._terms]
         chunk = start
         while chunk < stop:
             chunk_end = min(chunk + WRITE_CHUNK, stop)
             values = await self.client.role_values(roles, chunk, chunk_end, minutes=True)
-            minutes = []
+            slots = []
             moment = chunk
             while moment < chunk_end:
-                minutes.append(moment)
-                moment += MINUTE
-            times, results, reason = compute_grundlast(values, self._terms, minutes)
+                slots.append(moment)
+                moment += SLOT
+            times, results, reason = compute_grundlast(values, self._terms, slots)
             self.status.grundlast_grund = reason
             if times:
-                await self.client.write_values(sensor_id, times, results)
-                self.status.grundlast_bis = format_berlin(times[-1] + MINUTE)
+                await self.client.write_values(sensor_id, *_slot_minutes(times, results))
+                self.status.grundlast_bis = format_berlin(times[-1] + SLOT)
             chunk = chunk_end
-        # Auch Minuten ohne Ergebnis gelten als bearbeitet – sonst hinge der Fortschritt an einer Lücke.
-        # Die jüngsten Minuten bleiben offen: die Einzelsensoren können noch nachgeliefert werden.
-        self._grundlast_from = max(start, stop - MINUTE_DELAY)
+        # Auch Slots ohne Ergebnis gelten als bearbeitet; der jüngste bleibt offen, weil
+        # Zähler noch nachgeliefert werden können. Lücken füllt `_heal_grundlast`.
+        self._grundlast_from = max(start, stop - SLOT)
 
     async def _heal_grundlast(self, now: datetime) -> None:
-        """Fehlende Grundlast-Minuten der letzten 24 h nachrechnen.
-
-        Fehlten die Quellwerte beim ersten Versuch (Data Insight neu gestartet, Lücke erst später
-        aus dem HA-Verlauf nachgeladen), entfiel die Minute. Ist sie jetzt vollständig, wird sie
-        hier geschrieben; vorhandene Minuten verwirft die Datenbank als Duplikat.
-        """
+        """Fehlende Grundlast-Slots der letzten 24 h nachrechnen (z. B. nach nachgeladener Lücke)."""
         sensor_id = self._role_ids.get(GRUNDLAST_ROLE)
         if sensor_id is None or self._grundlast_from is None:
             return
@@ -524,10 +551,10 @@ class InsightSync:
         self._last_heal = self._clock()
         assert self.client is not None
         end = self._grundlast_from
-        start = max(_floor_minute(now - HEAL_WINDOW), end - HEAL_WINDOW)
+        start = max(_floor_slot(now - HEAL_WINDOW), end - HEAL_WINDOW)
         if start >= end:
             return
-        roles = [GRUNDLAST_ROLE, "hausverbrauch"] + [term.role for term in self._terms]
+        roles = [GRUNDLAST_ROLE, "hausverbrauch_energie"] + [term.role for term in self._terms]
         values = await self.client.role_values(roles, start, end, minutes=True)
         present = {moment for moment, value in values.get(GRUNDLAST_ROLE, {}).items()
                    if value.count is None or value.count > 0}
@@ -536,12 +563,12 @@ class InsightSync:
         while moment < end:
             if moment not in present:
                 missing.append(moment)
-            moment += MINUTE
+            moment += SLOT
         times, results, _ = compute_grundlast(values, self._terms, missing)
         if times:
-            written = await self.client.write_values(sensor_id, times, results)
+            written = await self.client.write_values(sensor_id, *_slot_minutes(times, results))
             if written:
-                log.info("Grundlast: %d fehlende Minuten nachgerechnet.", written)
+                log.info("Grundlast: %d fehlende Slots nachgerechnet.", len(times))
 
     # ------------------------------------------------------------------
     # Phase P5: Verbrauchsprognose, eigene Reihen, Auswertungslauf
@@ -583,6 +610,9 @@ class InsightSync:
         ranks = ranks_before(minute.timestamp()) if ranks_before is not None else None
         for rank_device, rank in (ranks or {}).items():
             samples[f"rang:{rank_device}"] = float(rank)
+        for device in self.devices:
+            if device.get("class") in ("controllable", "binary", "wallbox"):
+                samples[f"im_haus:{device.get('name')}"] = 0.0 if device.get("energy_in_house") is False else 1.0
         # Energie der gerade abgeschlossenen Minute (Vertrag 0.5), datiert auf ihren Beginn.
         if energy_between is not None:
             previous = minute - timedelta(minutes=1)

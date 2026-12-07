@@ -23,6 +23,7 @@ Umsetzungsplan: [erweiterungen/wallbox_klasse/plan.md](../../erweiterungen/wallb
 | `increase_delay_s`, `decrease_delay_s` | ja | Ersatzwerte der Regelzeiten |
 | `maximum_step_change`, `minimum_step_change` | ja | Ersatzwerte für Schrittweite und Totband in W |
 | `min_runtime_s`, `min_offtime_s` | nein, 0 | Ersatzwerte für Mindestlaufzeit und Mindestauszeit |
+| `energy_in_house` | nein, `true` | Steckt die Wallbox im Gesamtzähler des Hausverbrauchs? Für Grundlast und Herkunftssicht (D-075) |
 
 Kein `actual_power_entity`, keine Phasen und Spannungen: die Istleistung kommt aus der
 Rückmeldung der Gegenstelle. Ein bisheriger Eintrag `class: controllable` mit

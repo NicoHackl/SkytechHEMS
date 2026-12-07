@@ -28,7 +28,7 @@ from psycopg.types.json import Jsonb
 
 log = logging.getLogger(__name__)
 
-CONTRACT_VERSION = "0.5"
+CONTRACT_VERSION = "0.6"
 DATABASE = "skytech"
 ROLE = "skytech_hems"
 CONNECT_TIMEOUT_S = 5
@@ -59,6 +59,8 @@ class RoleValue:
     unit: Optional[str]
     # Zahl der Rohwerte (`anzahl`); 0 = nur fortgeführt, None = unbekannt.
     count: Optional[int] = None
+    # Zuwachs eines Zählers in der Minute bzw. im Slot (`zuwachs`), in der Einheit des Sensors.
+    growth: Optional[float] = None
 
 
 class InsightClient:
@@ -142,13 +144,14 @@ class InsightClient:
         """15-min-Werte (oder mit `minutes` Minutenwerte) je Rolle mit Beginn in [start, end)."""
         view = "v_hems_rolle_1min" if minutes else "v_hems_rolle_15min"
         rows = await self._fetch(
-            f"SELECT rolle, zeit, mittel, abdeckung_s, einheit, anzahl FROM skytech.{view} "
+            f"SELECT rolle, zeit, mittel, abdeckung_s, einheit, anzahl, zuwachs FROM skytech.{view} "
             "WHERE rolle = ANY(%s) AND zeit >= %s AND zeit < %s",
             (list(roles), start, end))
         result: Dict[str, Dict[datetime, RoleValue]] = {role: {} for role in roles}
-        for role, slot, mean, coverage, unit, count in rows:
+        for role, slot, mean, coverage, unit, count, growth in rows:
             result[role][slot] = RoleValue(None if mean is None else float(mean), float(coverage or 0.0), unit,
-                                           None if count is None else int(count))
+                                           None if count is None else int(count),
+                                           None if growth is None else float(growth))
         return result
 
     async def price_values(self, start: datetime, end: datetime) -> Dict[datetime, float]:

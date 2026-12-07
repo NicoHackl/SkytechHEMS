@@ -55,7 +55,7 @@ Dokumentierte Ausnahmen:
 | Energy-Pilot | [contract_hems_energy_pilot.md](contract_hems_energy_pilot/contract_hems_energy_pilot.md) | Version 2.0: Vorschläge über `sensor.energy_pilot_schnittstelle`; dokumentierte Kompatibilitätsgrenzen. |
 | Battery-Provider | [contract_hems_battery_provider.md](contract_hems_battery_provider/contract_hems_battery_provider.md) | Aktueller Austausch einschließlich dokumentierter Betriebsgrenzen; Version 2.0: je Einheit eine Schnittstellen-Entität (`sensor.hems_schnittstelle`, `sensor.battery_provider_schnittstelle`); Marstek-Freigaben per Soll/Ist-Vergleich mit HEMS-Istwerten; E3DC-Statusbits noch nicht negativ getestet. |
 | Wallbox-Provider | [contract_hems_wallbox_provider.md](contract_hems_wallbox_provider/contract_hems_wallbox_provider.md) | Version 2.1 (Lebenszeichen aus `sensor.hems_schnittstelle`, Freigaben aus `sensor.wallbox_provider_schnittstelle`); in beiden Projekten implementiert, Hardware-Abnahme des Providers offen. |
-| Data-Insight | [contract_hems_data_insight.md](contract_hems_data_insight/contract_hems_data_insight.md) | Version 0.5: Datenhaltung für den dynamischen Strompreis (D-065), HEMS-Reihen je Minute, Netzanschluss und Energiezähler. 0.5 in beiden Projekten implementiert, einschließlich Zuteilungsrang und Wallbox-Energie (06.12.2026). |
+| Data-Insight | [contract_hems_data_insight.md](contract_hems_data_insight/contract_hems_data_insight.md) | Version 0.6: Datenhaltung für den dynamischen Strompreis (D-065), HEMS-Reihen je Minute, Netzanschluss und Energiezähler. 0.6 in beiden Projekten implementiert: Zuteilungsrang, Wallbox-Energie, Grundlast aus Energie (07.12.2026). |
 
 ## EVMS und Watt-Ladeziele — 21.10.2026
 

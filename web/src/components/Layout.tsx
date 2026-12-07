@@ -39,7 +39,7 @@ export function Layout() {
      dynamische Strompreis (D-065) teilen sich
      denselben Entwurf und zaehlen deshalb dazu. */
   const guard = (event: MouseEvent<HTMLAnchorElement>, to: string) => {
-    if (!dirty || to.startsWith('/konfiguration') || to.startsWith('/sensoren')
+    if (!dirty || to.startsWith('/konfiguration') || to.startsWith('/sensoren') || to.startsWith('/energie')
         || to.startsWith('/flow-card') || to.startsWith('/notabschaltung')
         || to.startsWith('/dynamischer-strompreis')) return
     if (!window.confirm('Es gibt ungespeicherte Änderungen an der Konfiguration. Trotzdem wechseln?')) {
@@ -72,6 +72,10 @@ export function Layout() {
           <div className="nav-label">Einrichtung</div>
           <NavLink to="/konfiguration/global" className={navClass}>
             <Icon name="settings" /><span>Konfiguration</span>
+            {dirty ? <span className="count">•</span> : null}
+          </NavLink>
+          <NavLink to="/energie" className={navClass} onClick={(event) => guard(event, '/energie')}>
+            <Icon name="meter" /><span>Energie</span>
             {dirty ? <span className="count">•</span> : null}
           </NavLink>
           <NavLink to="/sensoren/ueberschuss" className={navClass} onClick={(event) => guard(event, '/sensoren')}>

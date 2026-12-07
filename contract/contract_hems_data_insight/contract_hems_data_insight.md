@@ -1,10 +1,10 @@
 # Vertrag: SkytechHEMS ↔ Skytech Data Insight
 
-**Version:** 0.5
+**Version:** 0.6
 
-**Status:** 0.5 in beiden Projekten implementiert (06.12.2026, Unit-Tests; Datenbank-Integrationstests für 0.4 und 0.5 geschrieben, noch nicht gegen TimescaleDB gelaufen)
+**Status:** 0.6 in beiden Projekten implementiert (07.12.2026; Integrationstests beider Seiten gegen TimescaleDB bestanden)
 
-**Stand:** 06.12.2026 (0.5 Energie je Wallbox; 0.4 Zuteilungsrang)
+**Stand:** 07.12.2026 (0.6 Grundlast aus Energie, Gerätezähler, Kennzeichen „im Gesamtzähler“; 0.5 Energie je Wallbox; 0.4 Zuteilungsrang)
 
 **Grundlage:** SkytechHEMS D-065 (`docs/adr/D-065-preis-und-prognosemodul.md`, Preis- und
 Prognosemodul für den dynamischen Strompreis) und Skytech Data Insight D-027
@@ -20,10 +20,17 @@ eigenen Repository.
 | **Bekannte Grenze** | Bewusst nicht gelöst; wird nicht als Zusage gelesen. |
 
 Jeder Abschnitt nennt seinen Status je Seite. Data Insight erfüllt diese Version mit den
-System-Migrationen `0003_hems_anbindung.sql`, `0004_hems_minuten.sql`, `0006_hems_rang.sql` und `0007_herkunft.sql`, SkytechHEMS mit dem
+System-Migrationen `0003_hems_anbindung.sql`, `0004_hems_minuten.sql`, `0006_hems_rang.sql`, `0007_herkunft.sql` und `0009_hems_energie.sql`, SkytechHEMS mit dem
 Data-Insight-Client (Phasen P4 und P5). Geprüft am 13.10.2026 mit einem Integrationstest des HEMS
 gegen eine von Data Insight migrierte Datenbank; 0.2 zusätzlich Ende-zu-Ende mit Live-Daten der
 Referenzanlage.
+
+**Änderung gegenüber 0.5:** Grundlast aus Energie statt Leistung (SkytechHEMS D-075):
+`hems.grundlast_w` je 15-min-Slot aus dem Gesamtzähler `hausverbrauch_energie` abzüglich der
+Energie der Geräte, die im Gesamtzähler stecken. Neue Rollen `geraet_energie:<geraet>`
+(HA-Energiezähler je HEMS-Verbraucher) und `im_haus:<geraet>` (Kennzeichen 1/0). Grund:
+Entscheidung des Users vom 07.12.2026; Wallboxen haben keinen Leistungssensor in Home
+Assistant, und die Herkunftssicht braucht dieselbe Aussage je Wallbox wie die Grundlast.
 
 **Änderung gegenüber 0.4:** Neue HEMS-eigene Reihe `hems.energie_<geraet>` mit Rolle
 `energie:<geraet>`: gemessene Ladeenergie je Minute in Wh, zunächst nur für Wallboxen.
@@ -102,7 +109,7 @@ Home Assistant ── Zustände der Sensoren mit Quelle ha ───────
 **Status:** Data Insight implementiert · SkytechHEMS implementiert
 
 Data Insight stellt die Sicht `skytech.v_hems_vertrag` mit genau einer Zeile und der Spalte
-`version` (`text`) bereit; für diese Vertragsversion `0.5`. Das HEMS prüft sie bei jedem
+`version` (`text`) bereit; für diese Vertragsversion `0.6`. Das HEMS prüft sie bei jedem
 Verbindungsaufbau. Weicht sie von der Version ab, die das HEMS kennt, liest und schreibt es nichts
 und meldet die Abweichung in seinem Status.
 
@@ -210,7 +217,9 @@ Einheit nicht zu und meldet das in seinem Status. Alle Rollen ab `netz_leistung`
 | `verbraucher_schaltzustand:<geraet>` | `ha` | verbraucher / zustand | Schaltzustand je binärem HEMS-Verbraucher |
 | `schalter_netzladen_freigabe`, `schalter_netzladen_manuell` | `ha` | sonstiges / zustand | globale Schalter |
 | `schalter_netzladen_erlaubt:<geraet>` | `ha` | sonstiges / zustand | Schalter je Speicher |
-| `grundlast` | `hems` | verbraucher / leistung | `hems.grundlast_w` |
+| `grundlast` | `hems` | verbraucher / leistung | `hems.grundlast_w`, seit 0.6 je 15-min-Slot aus Energie |
+| `geraet_energie:<geraet>` | `ha` | verbraucher / energie, Zähler | Energiezähler je regelbarem oder binärem HEMS-Verbraucher (seit 0.6) |
+| `im_haus:<geraet>` | `hems` | sonstiges / zustand | `hems.im_haus_<geraet>`, 1 = Gerät steckt im Gesamtzähler `hausverbrauch_energie` (seit 0.6) |
 | `nutzbar` | `hems` | speicher / energie | `hems.nutzbar_kwh` |
 | `reichweite` | `hems` | speicher / sonstiges | `hems.reichweite_h` |
 | `netzladen_zulaessig`, `netzladen_zulaessig:<geraet>` | `hems` | sonstiges / zustand | `hems.netzladen_zulaessig`, `hems.netzladen_zulaessig_<geraet>` |
@@ -232,13 +241,15 @@ skytech.hems_messwerte_schreiben(sensor_id integer, zeiten timestamptz[],
 - Nur für aktive, verwaltete Sensoren mit `quelle = 'hems'` (`hems.<name>`).
 - Das HEMS schreibt je Minute höchstens einen Wert mit `zeit` = Minutenbeginn. Zustände
   (`netzladen_zulaessig`) als `1`/`0`.
-  - `hems.grundlast_w`: aus den Minutenwerten der Rollen (`v_hems_rolle_1min`) für jede
-    abgeschlossene Minute, sobald ihr Ende mindestens 2 min zurückliegt. Eine Minute entfällt, wenn
-    ein Summand fehlt oder unter 48 s abdeckt, oder wenn der Hausverbrauch in dieser Minute keinen
-    Rohwert hat (`anzahl = 0`, Aufzeichnung unterbrochen); Leistungen müssen in `W` vorliegen. Den
-    Fortschritt misst das HEMS nur an Minuten mit echtem Rohwert (`anzahl > 0`). Alle 15 min prüft
-    es die letzten 24 h und rechnet Minuten nach, deren Quellen inzwischen vollständig sind (etwa
-    nachdem Data Insight eine Lücke aus dem HA-Verlauf nachgeladen hat).
+  - `hems.grundlast_w` (seit 0.6): je abgeschlossenem 15-min-Slot, sobald sein Ende mindestens
+    2 min zurückliegt. Grundlast = (Zuwachs `hausverbrauch_energie` − Σ Zuwachs
+    `geraet_energie:<geraet>` und Σ `hems.energie_<geraet>` der Geräte mit Kennzeichen „im
+    Gesamtzähler“ − Ladeenergie + Entladeenergie der Speicher im Gesamtzähler) / 15 min, in `W`.
+    Der Wert steht in jeder der 15 Minuten des Slots. Ein Slot entfällt, wenn für eine Minute ein
+    Summand fehlt; ein im Gesamtzähler gekennzeichnetes Gerät ohne Zähler macht die Grundlast
+    unbestimmbar. Alle 15 min prüft das HEMS die letzten 24 h und rechnet fehlende Slots nach.
+  - `hems.im_haus_<geraet>` (seit 0.6): das Kennzeichen aus der HEMS-Konfiguration zum
+    Minutenbeginn, `1` oder `0`.
   - `hems.nutzbar_kwh`, `hems.reichweite_h`, `hems.netzladen_zulaessig*`: der Momentanwert des
     Auswertungstakts (60 s) zum Minutenbeginn.
 - `hems.rang_<geraet>` (seit 0.4): Rang des
@@ -267,7 +278,7 @@ skytech.hems_messwerte_schreiben(sensor_id integer, zeiten timestamptz[],
   selbst ab und rechnet Rohwerte ohne Minutenwert nach. Aus Home Assistant
   holt Data Insight für diese Sensoren nichts.
 - Nach einem Ausfall füllt das HEMS Lücken von `hems.grundlast_w` aus den aufgezeichneten
-  Einzelsensoren nach (höchstens 10 Tage zurück, je Aufruf höchstens ein Tag); die übrigen
+  Zählern nach (höchstens 10 Tage zurück, je Aufruf höchstens ein Tag); die übrigen
   `hems.*`-Reihen bleiben lückenhaft.
 
 ## Prognose- und Auswertungsläufe
@@ -353,5 +364,5 @@ jede Schreibverbindung von Data Insight zum HEMS.
 
 | Seite | Stellen |
 |---|---|
-| Skytech Data Insight | `app/sql/0003_hems_anbindung.sql` (Schema, Funktionen, Sichten, Rechte, Aufbewahrung), `app/sql/0004_hems_minuten.sql` (Sicht `v_hems_rolle_1min`, Zählerkennzeichen, Bereinigung fortgeführter Minuten), `app/sql/0006_hems_rang.sql` (Vertragsversion 0.4), `app/sql/0007_herkunft.sql` (Vertragsversion 0.5, Herkunftssicht), `app/minute_values.py` (keine Fortführung für `hems.*`), `rootfs/usr/share/skytech/bootstrap.sql` und `bootstrap_skytech.sql` (Rolle), `templates/pg_hba.conf` (Netz), `app/access_service.py` (Zugang `hems`), `app/sensor_service.py`, `app/main.py`, `app/mcp_tools.py` (Sperre, `409`), `app/collector.py` (keine HA-Werte für `hems.*`, Nachrechnen), Seiten „Sensoren“, „Sensor“, „Zugänge“, „Protokoll“; Tests in `tests/test_db_integration.py` |
+| Skytech Data Insight | `app/sql/0003_hems_anbindung.sql` (Schema, Funktionen, Sichten, Rechte, Aufbewahrung), `app/sql/0004_hems_minuten.sql` (Sicht `v_hems_rolle_1min`, Zählerkennzeichen, Bereinigung fortgeführter Minuten), `app/sql/0006_hems_rang.sql` (Vertragsversion 0.4), `app/sql/0007_herkunft.sql` (Vertragsversion 0.5, Herkunftssicht), `app/sql/0009_hems_energie.sql` (Vertragsversion 0.6, Kennzeichen in der Herkunftssicht), `app/minute_values.py` (keine Fortführung für `hems.*`), `rootfs/usr/share/skytech/bootstrap.sql` und `bootstrap_skytech.sql` (Rolle), `templates/pg_hba.conf` (Netz), `app/access_service.py` (Zugang `hems`), `app/sensor_service.py`, `app/main.py`, `app/mcp_tools.py` (Sperre, `409`), `app/collector.py` (keine HA-Werte für `hems.*`, Nachrechnen), Seiten „Sensoren“, „Sensor“, „Zugänge“, „Protokoll“; Tests in `tests/test_db_integration.py` |
 | SkytechHEMS | `app/insight_client.py` (einzige Stelle mit Datenbankzugriff, Vertragsversion), `app/tariff/insight_sync.py` (Rollen, Austausch, Läufe, Grundlast, eigene Reihen einschließlich Rang), `app/ems/controller.py` (Zuteilungsrang und Wallbox-Zählerstände je Zyklus), `app/tariff/load_forecast.py` (Verbrauchsprognose `profil_v1`), `app/tariff/analysis.py` (Reichweite, Kennzahlen, Netzlade-Freigabe), `app/main.py` (Takt, Host über Supervisor `GET /addons`), `app/configuration.py` und `app/config_service.py` (Optionen `insight_*`, Netzanschluss und Zähler, Passwort nie an die Oberfläche), Bereich „Dynamischer Strompreis“; Tests in `tests/test_insight.py` und `tests/test_tariff_p5.py` |

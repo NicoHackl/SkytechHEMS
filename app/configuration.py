@@ -473,6 +473,12 @@ def _normalize_device(raw: Dict[str, Any]) -> Dict[str, Any]:
     device["flow_navigation"] = _as_text(raw.get("flow_navigation"))
 
     cls = device["class"]
+    # Bereich „Energie“ (D-075): je Verbraucher ein optionaler HA-Energiezähler und das
+    # Kennzeichen, ob er im Gesamtzähler des Hausverbrauchs steckt. Voreinstellung:
+    # enthalten – so hat die bisherige Grundlast alle HEMS-Verbraucher abgezogen.
+    if cls in ("controllable", "binary", "wallbox"):
+        device["energy_entity"] = _as_text(raw.get("energy_entity"))
+        device["energy_in_house"] = bool(raw["energy_in_house"]) if "energy_in_house" in raw else True
     # Wallbox-Klasse: Ein Watt-Ladeziel mit Anbindung war bisher `controllable`
     # mit `charging_backend`. Es wird beim Lesen als `wallbox` geführt und beim
     # nächsten Speichern so geschrieben. Ampere-Geräte bleiben unberührt.
@@ -926,6 +932,7 @@ def _validate_emergency(options: Dict[str, Any], result: ValidationResult) -> No
 
 
 def _validate_controllable(device: Dict[str, Any], fail) -> None:
+    _optional_entity(device, "energy_entity", fail)
     if not device["charging_backend"]:
         _require_entity(device, "actual_power_entity", fail)
     elif device["actual_power_entity"]:
@@ -994,6 +1001,7 @@ def _validate_wallbox(device: Dict[str, Any], fail) -> None:
 
 
 def _validate_binary(device: Dict[str, Any], fail) -> None:
+    _optional_entity(device, "energy_entity", fail)
     _require_entity(device, "switch_entity", fail)
     _optional_entity(device, "power_actual_entity", fail)
     _number(device, "power_w", fail, exclusive_minimum=0.0,

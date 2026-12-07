@@ -315,6 +315,8 @@ schema:
       off_delay_s: float?
       on_delay_s: float?
       power_actual_entity: str?
+      energy_entity: str?
+      energy_in_house: bool?
       soc_entity: str?
       provider_entity: str?  # seit D-069 ohne Wirkung, nur für Bestandsoptionen
       charge_power_entity: str?

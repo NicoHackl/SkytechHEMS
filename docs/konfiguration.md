@@ -388,33 +388,33 @@ Energie `hems.energie_<geraet>` je Wallbox).
 
 | Option | Typ | Default | Bedeutung |
 |---|---|---|---|
-| `tariff_house_load_entity` | Entity-ID (`sensor.*`) | leer | Gesamter Hausverbrauch in W. Ohne ihn keine Grundlast |
+| `tariff_house_load_entity` | Entity-ID (`sensor.*`) | leer | Gesamter Hausverbrauch in W, seit D-075 nur Aufzeichnung |
 | `pv_actual_entity` | Entity-ID (`sensor.*`) | leer | Gemessene PV-Leistung in W, Ist-Wert zur PV-Prognose |
 | `insight_host` | `auto` oder Hostname | `auto` | `auto` sucht das Add-on `*_skytech_data_insight` über den Supervisor |
 | `insight_port` | Port | `5432` | PostgreSQL-Port im Add-on-Netz |
 | `insight_password` | Passwort (Secret) | leer | Passwort von `skytech_hems`; in Data Insight auf der Seite „Zugänge“ erzeugen. Leer = Speicherung aus |
-| `devices[].tariff_in_house_load` | bool, nur `battery` | `false` | Steckt die Leistung dieses Speichers im Hausverbrauch-Sensor? Nur für die Grundlast, kein Regelpfad |
+| `devices[].tariff_in_house_load` | bool, nur `battery` | `false` | Steckt der Speicher im Gesamtzähler des Hausverbrauchs? Dann braucht er Lade- und Entladezähler. Nur Grundlast, kein Regelpfad |
+| `devices[].energy_entity` | Entity-ID, nur `controllable`, `binary` | leer | Energiezähler des Geräts in kWh oder Wh (Rolle `geraet_energie:<geraet>`) |
+| `devices[].energy_in_house` | bool, `controllable`, `binary`, `wallbox` | `true` | Steckt das Gerät im Gesamtzähler des Hausverbrauchs? Dann wird seine Energie von der Grundlast abgezogen |
 | `tariff_grid_power_entity` | Entity-ID (`sensor.*`) | leer | Leistung am Netzanschluss in W, **positiv = Bezug** (Rolle `netz_leistung`) |
 | `tariff_grid_import_energy_entity`, `tariff_grid_export_energy_entity` | Entity-ID (`sensor.*`) | leer | Zähler für Netzbezug und Einspeisung in kWh oder Wh |
 | `pv_actual_energy_entity` | Entity-ID (`sensor.*`) | leer | Zähler des PV-Ertrags in kWh oder Wh |
-| `tariff_house_load_energy_entity` | Entity-ID (`sensor.*`) | leer | Zähler des Hausverbrauchs in kWh oder Wh |
+| `tariff_house_load_energy_entity` | Entity-ID (`sensor.*`) | leer | Gesamtzähler des Hausverbrauchs in kWh oder Wh. Ohne ihn keine Grundlast |
 | `devices[].tariff_charge_energy_entity`, `devices[].tariff_discharge_energy_entity` | Entity-ID, nur `battery` | leer | Zähler der geladenen bzw. entladenen Energie in kWh oder Wh |
 
 Netzanschluss und Zähler sind optional und reine Datenerhebung (Vertrag 0.3). Leistungsrollen
 brauchen die Einheit `W`, Zähler `kWh` oder `Wh`; sonst ordnet das HEMS die Rolle nicht zu und zeigt
 einen Hinweis in der Karte „Speicherung in Data Insight“.
 
-Grundlast = Hausverbrauch − Istleistung aller HEMS-Verbraucher (bei Binärgeräten ohne
-`power_actual_entity`: Schaltanteil × `power_w`) − Leistung der Speicher mit `tariff_in_house_load`
-(positiv = laden). Gerechnet wird je abgeschlossener Minute aus den Minutenwerten, die Data Insight
-aufgezeichnet hat, sobald ihr Ende 2 min zurückliegt; Minuten mit unter 48 s Abdeckung eines Werts
-entfallen, ebenso Minuten, in denen der Hausverbrauch-Sensor keinen einzigen Rohwert geliefert hat
-(Aufzeichnung unterbrochen, Werte nur fortgeführt). Leistungen müssen in `W` vorliegen. So bleiben
-kurze Spitzen (z. B. Herdplatten) sichtbar. Nach einem Ausfall wird bis zu 10 Tage nachgerechnet, je
-Takt höchstens 2 Tage; alle 15 min prüft das HEMS zusätzlich die letzten 24 h und rechnet Minuten
-nach, deren Quellen inzwischen vollständig sind. Zu Data Insight verbindet sich das HEMS nur über
-IPv4 (Data Insight lässt `skytech_hems` nur aus dem IPv4-Add-on-Netz zu). Speicher mit getrennten Lade- und
-Entladesensoren werden für die Grundlast noch nicht unterstützt.
+Alle Zähler werden im Bereich **„Energie“** gepflegt (D-075). Grundlast = Zuwachs des
+Gesamtzählers − Energie aller Geräte mit `energy_in_house` (Gerätezähler bzw. bei Wallboxen
+`hems.energie_<geraet>` aus der Laderückmeldung) − Ladeenergie + Entladeenergie der Speicher mit
+`tariff_in_house_load`. Gerechnet wird je abgeschlossenem 15-min-Slot, sobald sein Ende 2 min
+zurückliegt; der Wert steht in jeder Minute des Slots. Nur echte Zähler zählen: fehlt einem
+enthaltenen Gerät der Zähler, gibt es keine Grundlast (Hinweis in „Speicherung in Data Insight“);
+fehlt in einer Minute ein Zählerwert, entfällt der Slot. Nach einem Ausfall wird bis zu 10 Tage
+nachgerechnet, je Takt höchstens 2 Tage; alle 15 min prüft das HEMS zusätzlich die letzten 24 h. Zu Data Insight verbindet sich das HEMS nur über
+IPv4 (Data Insight lässt `skytech_hems` nur aus dem IPv4-Add-on-Netz zu).
 
 **Verbrauchsprognose, Reichweite und Netzlade-Freigabe (Phase P5).** Reine Anzeige, schaltet nichts.
 

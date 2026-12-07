@@ -8,6 +8,12 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Geändert — 07.12.2026 (Bereich „Energie“, D-075)
+
+- Neuer Bereich „Energie“ unter Einrichtung: Gesamtzähler des Hausverbrauchs, Netz- und PV-Zähler sowie je Gerät ein Energiezähler und der Schalter „Steckt im Gesamtzähler“. Die Zählerfelder ziehen aus „Dynamischer Strompreis › Quellen“ hierher.
+- **Die Grundlast rechnet jetzt mit Energie** statt Leistung, je 15 Minuten: Gesamtzähler minus Energie aller enthaltenen Geräte (Wallboxen über den Zählerstand der Laderückmeldung, Speicher über Lade- und Entladezähler). Nur echte Zähler zählen – fehlt einem enthaltenen Gerät der Zähler, gibt es keine Grundlast. **Nach dem Update Zähler eintragen**, sonst bleibt die Verbrauchsprognose ohne neue Daten.
+- Data Insight erfährt je Gerät, ob es im Gesamtzähler steckt; die Einstellung dazu in Data Insight entfällt. Vertrag HEMS-Data-Insight 0.6 – **nur gemeinsam mit Data Insight aktualisieren**.
+
 ### Veraltet — 07.12.2026 (Ampere-Modus, D-074)
 
 - Der Ampere-Modus regelbarer Geräte (Ausgabeeinheit Ampere, Phasenwahl, Spannungssensoren) ist veraltet. Er entfällt zusammen mit der Watt-Umsetzung im Wallbox-Provider; Wallboxen dann nur noch als Klasse „Wallbox“. Bis dahin funktioniert er unverändert; das Formular kennzeichnet ihn.

@@ -221,8 +221,9 @@ HEMS und Data Insight müssen gemeinsam aktualisiert werden: das HEMS verlangt g
 Wallbox-Energie gibt es nur, wenn die Gegenstelle den Zählerstand `<prefix>_energie_wh` liefert;
 EVMS und Wallbox-Provider tun das noch nicht. Der Zählerstand wird zur Zykluszeit des HEMS
 gelesen, die Minutengrenzen sind deshalb nur so genau wie das Zyklusintervall. Mit einer
-Wallbox der Klasse `wallbox` entfällt die Grundlast für den dynamischen Strompreis, weil ihre
-Last keinen Istleistungssensor in Home Assistant hat. Die Darstellung bei 375 px
+Die Grundlast rechnet seit D-075 mit Energie: Ohne Gesamtzähler oder ohne Zähler für ein als
+„im Gesamtzähler“ gekennzeichnetes Gerät gibt es keine Grundlast. Wer bisher nur Leistungssensoren
+gepflegt hat, muss im Bereich „Energie“ Zähler eintragen oder Geräte als nicht enthalten kennzeichnen. Die Darstellung bei 375 px
 wurde nur bis etwa 500 px Breite geprüft (Headless-Grenze). Ein Neustart des Add-ons stoppt eine laufende Ladung einmal (erste
 Rückmeldung ist kein Lebenszeichen); im Plan „Überschuss“ folgt dann die Mindestauszeit.
 Die Fahrzeugpriorität ersetzt unter Energy Pilot den Prioritätsvorschlag; die Frage ist

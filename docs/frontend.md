@@ -155,6 +155,7 @@ dabei ausdrücklich nur die **Entwurfsposition** — die fachliche Identität bl
 | `/dynamischer-strompreis/quellen` | Vorausschau › Dynamischer Strompreis | Preis- und PV-Quellen, Zähler, Grundlast, Wirkungsgrade, Teil des Konfigurationsentwurfs |
 | `/sensoren/ueberschuss`, `/sensoren/hausbilanz` | Einrichtung | Formel-basierte Sensorwerte (D-045) |
 | `/flow-card` | Einrichtung | Anlagenwerte, Anzeigeoptionen und Navigationsziele der Power Flow Card (D-046, D-049) |
+| `/energie` | Einrichtung | Alle Energiezähler und je Gerät Zähler und Kennzeichen „im Gesamtzähler“ (D-075), Teil des Konfigurationsentwurfs |
 | `/notabschaltung` | Einrichtung | Auslösebedingung mit Live-Prüfung und Zielzustände der Notabschaltung (D-059). Quittiert wird auf `/` |
 | `/konfiguration/*` | Einrichtung | Globale Optionen und Geräteliste |
 
