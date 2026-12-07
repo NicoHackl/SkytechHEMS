@@ -2,8 +2,8 @@
 
 **Stand: 06.12.2026. Protokollversion: 1.**
 
-**Status:** HEMS implementiert und softwaregetestet; EVMS und die Watt-Umsetzung
-im Wallbox-Provider sind Entwurf. Eigene Automationen müssen den Vertrag selbst
+**Status:** HEMS implementiert und softwaregetestet; die Watt-Umsetzung im
+Wallbox-Provider ist implementiert und softwaregetestet (07.12.2026), EVMS ist Entwurf. Eigene Automationen müssen den Vertrag selbst
 implementieren. Kein Weg ist damit bereits an echter Wallbox abgenommen.
 
 Diese Datei liegt identisch bei den Verträgen HEMS–EVMS, HEMS–Wallbox-Provider
@@ -152,7 +152,8 @@ ist noch nicht implementiert. Kein automatischer Ausweichweg bei EVMS-Ausfall.
 
 Bestehende Ampere-Installationen werden nicht automatisch konvertiert. Der Nutzer richtet
 Watt-Helfer und Wattgrenzen ein, aktiviert einen passenden Empfänger und wechselt dann
-bewusst die HEMS-Anbindung. Der bisherige Provider 2.1 unterstützt dieses Protokoll noch nicht.
+bewusst die HEMS-Anbindung. Der Provider unterstützt das Protokoll seit 07.12.2026 über den
+Befehlsweg `hems_watt` (HEMS) und `evms` (EVMS); ohne Eintrag bleibt er im Ampere-Weg.
 
 ## Softwareprüfung
 

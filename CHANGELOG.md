@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 07.12.2026 (Watt-Empfänger im Provider)
+
+- Watt-Ladeprotokoll 1 und Watt-Vertrag: Der Wallbox-Provider setzt Wattbudgets jetzt um (Befehlsweg „SkytechHEMS in Watt“, Provider D-008), noch ohne Hardware-Abnahme. Für das HEMS ändert sich nichts.
+
 ### Geändert — 07.12.2026 (Bereich „Energie“, D-075)
 
 - Neuer Bereich „Energie“ unter Einrichtung: Gesamtzähler des Hausverbrauchs, Netz- und PV-Zähler sowie je Gerät ein Energiezähler und der Schalter „Steckt im Gesamtzähler“. Die Zählerfelder ziehen aus „Dynamischer Strompreis › Quellen“ hierher.

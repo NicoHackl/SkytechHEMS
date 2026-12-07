@@ -5,7 +5,7 @@
 | Seite | Stand |
 |---|---|
 | HEMS | `charging_backend: wallbox_provider` implementiert und softwaregetestet |
-| Wallbox-Provider | Watt-Empfänger und neue Rückmeldung noch nicht implementiert |
+| Wallbox-Provider | Watt-Empfänger und Rückmeldung nach Protokoll 1 implementiert und softwaregetestet (07.12.2026, Befehlsweg `hems_watt`) |
 | Hardware | go-e noch nicht geliefert; Modell/Firmware und Verhalten offen |
 
 Das [Watt-Ladeprotokoll 1](charging_protocol.md) ist die neue Schnittstelle.
