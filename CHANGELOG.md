@@ -8,6 +8,11 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Entfernt — 07.12.2026 (Ampere-Modus, D-074)
+
+- **Der Ampere-Modus regelbarer Geräte entfällt** samt Phasenwahl, Spannungssensoren, Phasenhelfer `anzahl_phase` und Freigabe-Auswertung des Wallbox-Providers für regelbare Geräte. Ein Gerät mit Ausgabeeinheit Ampere wird als ungültig gemeldet und nicht mehr geregelt: **bitte löschen** und Heizstäbe in Watt bzw. Wallboxen in der Klasse „Wallbox“ neu anlegen. Beim Löschen setzt das HEMS den alten Ampere-Helfer einmal auf 0.
+- Statusfelder `output_unit`, `new_a`, `schutz_a`, `current_phases` und weitere Ampere-Felder entfallen; im Steuerschema und in den Kartendaten bleiben `output_unit` (immer `watt`), Phasen- und Spannungsfelder mit festen Werten. Verträge HEMS-Energy-Pilot 2.1, Flow-Card, HEMS-Wallbox-Provider 3.0, Watt-Vertrag 0.2. **Nur zusammen mit Wallbox-Provider, Energy Pilot und Powerflow Card aktualisieren.**
+
 ### Dokumentation — 07.12.2026 (Watt-Empfänger im Provider)
 
 - Watt-Ladeprotokoll 1 und Watt-Vertrag: Der Wallbox-Provider setzt Wattbudgets jetzt um (Befehlsweg „SkytechHEMS in Watt“, Provider D-008), noch ohne Hardware-Abnahme. Für das HEMS ändert sich nichts.

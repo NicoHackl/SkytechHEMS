@@ -11,7 +11,6 @@ controller._build_devices() eintragen. Kein weiterer Code muss angefasst werden.
 """
 
 import logging
-import math
 from abc import ABC, abstractmethod
 from typing import Dict, List, Optional, Tuple
 
@@ -19,7 +18,7 @@ from .ops import WriteOp, WriteTarget
 from .state import (
     StateProxy, Resolved, safe_float, parse_ts,
     STATE_VALID, STATE_INVALID, STATE_MISSING, STATE_UNAVAILABLE,
-    STATE_WRITE_FAILED, SOURCE_HA, SOURCE_INTERNAL,
+    STATE_WRITE_FAILED, SOURCE_HA,
 )
 
 log = logging.getLogger(__name__)
@@ -33,7 +32,6 @@ EPS_W = 1.0
 EP_INTERFACE_ENTITY = "sensor.energy_pilot_schnittstelle"
 # Schnittstellen-Entität des Wallbox-Providers (D-070, Vertrag HEMS ↔ Wallbox-Provider 2.1):
 # je Wallbox `<prefix>_freigabe` und `<prefix>_sperrgrund`.
-WALLBOX_INTERFACE_ENTITY = "sensor.wallbox_provider_schnittstelle"
 
 # Gründe, warum ein angeforderter Zwang (D-053) nicht wirkt. Die technische
 # Freigabe und die Schreibziel-Gesundheit bleiben auch unter Zwang hartes Gate;
@@ -529,30 +527,16 @@ class Device(ABC):
 # =============================================================================
 
 class ControllableDevice(Device):
-    """Stufenlos regelbares Gerät (z. B. Heizstab, Wallbox).
+    """Stufenlos regelbares Gerät in Watt (z. B. Heizstab).
 
-    output_unit='watt':   HA-Helfer nutzen das _w-Suffix; alle Werte in Watt.
-    output_unit='ampere': HA-Helfer nutzen das _a-Suffix für gerätespezifische
-                          Grenzwerte; Werte werden über Phasenanzahl × Spannung
-                          zwischen W und A umgerechnet. Die Phasenanzahl wird je
-                          Zyklus gewählt und nach input_number.ems_<prefix>_anzahl_phase
-                          geschrieben.
+    Alle Helfer und Werte in Watt (`_w`). Der frühere Ampere-Modus mit Phasenwahl
+    entfällt (D-074); Wallboxen laufen über die Klasse `wallbox`.
     """
-
-    # Liest die Freigabe aus sensor.wallbox_provider_schnittstelle (D-070). Der Speicher
-    # (Unterklasse) hat seine eigene Provider-Schnittstelle und schaltet das ab.
-    READS_WALLBOX_INTERFACE = True
 
     def __init__(self, id: str, allowed_modes: List[str],
                  entity_actual_w: str, entity_anforderung_w: str,
                  entity_prefix: Optional[str] = None,
                  label: Optional[str] = None,
-                 output_unit: str = 'watt',
-                 allowed_phases: Optional[List[int]] = None,
-                 voltage_l1_entity: Optional[str] = None,
-                 voltage_l2_entity: Optional[str] = None,
-                 voltage_l3_entity: Optional[str] = None,
-                 phase_switch_delay_s: float = 300.0,
                  technical_minimum: Optional[float] = None,
                  technical_maximum: Optional[float] = None,
                  increase_delay_s: Optional[float] = None,
@@ -562,22 +546,10 @@ class ControllableDevice(Device):
         super().__init__(id, allowed_modes, entity_prefix, label)
         self.entity_actual_w      = entity_actual_w
         self.entity_anforderung_w = entity_anforderung_w
-        # Sperrgrund aus sensor.wallbox_provider_schnittstelle (D-070), None ohne Sperre.
+        # Sperrgrund eines Ladeziels (Unterklassen), None ohne Sperre.
         self._geraet_sperrgrund: Optional[str] = None
-        self.output_unit          = output_unit if output_unit in ('watt', 'ampere') else 'watt'
-        self._allowed_phases               = sorted(set(allowed_phases or [1]))
-        self.voltage_l1_entity             = voltage_l1_entity
-        self.voltage_l2_entity             = voltage_l2_entity
-        self.voltage_l3_entity             = voltage_l3_entity
-        # Konfig-Fallback für die Phasenwechsel-Sperrzeit; ein gültiger HA-State
-        # überschreibt ihn je Zyklus – auch ein gültiger Wert 0.
-        self._config_phase_switch_delay_s  = (
-            None if phase_switch_delay_s is None else float(phase_switch_delay_s))
-        self.phase_switch_delay_s          = (
-            30.0 if self._config_phase_switch_delay_s is None
-            else self._config_phase_switch_delay_s)
 
-        # ---- Verpflichtende Add-on-Fallbacks in NATIVER Einheit (W oder A) ----
+        # ---- Verpflichtende Add-on-Fallbacks in Watt ----
         # Sie greifen bei fehlender, nicht verfügbarer und ungültiger HA-Entität
         # gleichermaßen; verschieden ist nur die gemeldete Ursache. `None` heißt
         # „kein Add-on-Wert" und kommt nur beim Speicher und in Unit-Tests vor,
@@ -589,7 +561,7 @@ class ControllableDevice(Device):
         self._addon_maximum_step_change = _optional_number(maximum_step_change)
         self._addon_minimum_step_change = _optional_number(minimum_step_change)
 
-        # ---- Konfig-Parameter (Watt; je Zyklus via _apply_raw_to_watt aktualisiert) ----
+        # ---- Konfig-Parameter (Watt; je Zyklus via _apply_raw_to_watt übernommen) ----
         self.min_technisch_w               = 0.0
         self.max_technisch_w               = 0.0
         self.geschuetzte_mindestleistung_w  = 0.0
@@ -599,7 +571,7 @@ class ControllableDevice(Device):
         self.max_anderung_pro_schritt_w    = 1000.0
         self.deadband_w                    = 0.0
 
-        # ---- Rohwerte in nativer Einheit (A oder W) aus HA; je Zyklus nach W umgerechnet ----
+        # ---- Rohwerte aus HA in Watt ----
         self._raw_min        = 0.0
         self._raw_max        = 0.0
         self._raw_geschuetzt = 0.0
@@ -611,13 +583,7 @@ class ControllableDevice(Device):
         self._anforderung_current_w = 0.0  # intern immer Watt
         self._anforderung_age_s     = 0.0
         self._schutz_w              = 0.0
-        self._voltage_l1            = 230.0
-        self._voltage_l2            = 230.0
-        self._voltage_l3            = 230.0
         self._global_puffer_w       = 0.0
-        self._current_phases        = self._allowed_phases[0]
-        self._ha_phases             = self._allowed_phases[0]  # zuletzt aus HA gelesene Phasen
-        self._last_phase_change_ts  = 0.0
 
         # ---- Zwang (D-053): angeforderte und effektiv geklemmte Leistung ----
         self._force_request_w = 0.0
@@ -631,46 +597,13 @@ class ControllableDevice(Device):
     # Interne Hilfsfunktionen
     # ------------------------------------------------------------------
 
-    def _suf(self, base: str) -> str:
-        """Liefert das HA-Helfer-Suffix mit korrekter Einheit: base_a (Ampere) oder base_w (Watt)."""
-        return f"{base}_{'a' if self.output_unit == 'ampere' else 'w'}"
-
-    def _eff_for(self, phases: int) -> float:
-        """Watt pro Ampere für eine gegebene Phasenanzahl anhand der Phasenspannungen.
-
-        1-phasig: P = I × V_L1
-        3-phasig: P = I × (V_L1 + V_L2 + V_L3)
-        """
-        if self.output_unit != 'ampere':
-            return 1.0
-        if phases == 1:
-            return self._voltage_l1
-        return self._voltage_l1 + self._voltage_l2 + self._voltage_l3
-
-    def _eff(self) -> float:
-        """Watt pro Ampere für die aktuell gewählte Phasenanzahl."""
-        return self._eff_for(self._current_phases)
-
     def _apply_raw_to_watt(self) -> None:
-        """Rechnet Rohwerte aus nativer Einheit nach Watt um (über _current_phases × Spannung).
-
-        Berechnet außerdem _schutz_w neu, damit consume_from_pool stets einen
-        konsistenten Wert nutzt – auch nach einem Phasenwechsel innerhalb des
-        Zyklus via select_phases().
-        """
-        eff = self._eff()
-        if self.output_unit == 'ampere':
-            self.min_technisch_w              = self._raw_min        * eff
-            self.max_technisch_w              = self._raw_max        * eff
-            self.geschuetzte_mindestleistung_w = self._raw_geschuetzt * eff
-            self.max_anderung_pro_schritt_w   = self._raw_max_change * eff
-            self.deadband_w                   = self._raw_deadband   * eff
-        else:
-            self.min_technisch_w              = self._raw_min
-            self.max_technisch_w              = self._raw_max
-            self.geschuetzte_mindestleistung_w = self._raw_geschuetzt
-            self.max_anderung_pro_schritt_w   = self._raw_max_change
-            self.deadband_w                   = self._raw_deadband
+        """Übernimmt die gelesenen Rohwerte (Watt) und berechnet _schutz_w neu."""
+        self.min_technisch_w              = self._raw_min
+        self.max_technisch_w              = self._raw_max
+        self.geschuetzte_mindestleistung_w = self._raw_geschuetzt
+        self.max_anderung_pro_schritt_w   = self._raw_max_change
+        self.deadband_w                   = self._raw_deadband
         self._schutz_w = min(
             self.geschuetzte_mindestleistung_w + self.reserve_w + self._global_puffer_w,
             self.max_technisch_w,
@@ -737,25 +670,8 @@ class ControllableDevice(Device):
         def helper(suffix: str) -> str:
             return f"input_number.ems_{pfx}_{suffix}"
 
-        self._voltage_l1 = self._read_voltage(st, self.voltage_l1_entity, "voltage_l1")
-        self._voltage_l2 = self._read_voltage(st, self.voltage_l2_entity, "voltage_l2")
-        self._voltage_l3 = self._read_voltage(st, self.voltage_l3_entity, "voltage_l3")
-
-        # Phasenwechsel-Sperrzeit: gültiger HA-State (auch 0) > Add-on-Feld > 30 s.
-        if self.output_unit == 'ampere' and len(self._allowed_phases) > 1:
-            self.phase_switch_delay_s = self._num(
-                st, helper("min_umschaltzeit_s"), "phase_switch_delay_s",
-                addon=self._config_phase_switch_delay_s, internal=30.0, minimum=0.0,
-            )
-            # Im letzten Zyklus geschriebene Phasenanzahl – für korrektes Rücklesen
-            ha_ph = int(self._num(st, helper("anzahl_phase"), "phase_count",
-                                  internal=float(self._current_phases)))
-            self._ha_phases = ha_ph if ha_ph in self._allowed_phases else self._current_phases
-        else:
-            self._ha_phases = self._current_phases
-
         self.priority  = int(self._num(st, helper("prioritat"), "prioritat", internal=99.0))
-        # reserve_w ist auch im Ampere-Modus immer Watt und hat kein Add-on-Feld.
+        # reserve_w hat kein Add-on-Feld.
         self.reserve_w = self._num(st, helper("reserve_w"), "reserve_w",
                                    internal=0.0, minimum=0.0)
         self.hoch_regelzeit_s = self._num(
@@ -765,55 +681,36 @@ class ControllableDevice(Device):
             st, helper("runter_regelzeit_s"), "decrease_delay_s",
             addon=self._addon_decrease_delay_s, internal=0.0, minimum=0.0)
 
-        # Rohwerte in nativer Einheit lesen (_a oder _w je nach output_unit).
-        # Die Add-on-Fallbacks liegen in derselben Einheit; die Umrechnung nach
-        # Watt passiert erst danach in _apply_raw_to_watt().
         self._raw_min = self._num(
-            st, helper(self._suf("min_technisch")), "technical_minimum",
+            st, helper("min_technisch_w"), "technical_minimum",
             addon=self._addon_technical_minimum, internal=0.0, minimum=0.0)
         self._raw_max = self._num(
-            st, helper(self._suf("max_technisch")), "technical_maximum",
+            st, helper("max_technisch_w"), "technical_maximum",
             addon=self._addon_technical_maximum, internal=0.0, minimum=0.0)
         self._raw_geschuetzt = self._num(
-            st, helper(self._suf("geschutzte_mindestleistung")), "geschutzte_mindestleistung",
+            st, helper("geschutzte_mindestleistung_w"), "geschutzte_mindestleistung",
             internal=0.0, minimum=0.0)
         self._raw_max_change = self._num(
-            st, helper(self._suf("max_anderung_pro_schritt")), "maximum_step_change",
+            st, helper("max_anderung_pro_schritt_w"), "maximum_step_change",
             addon=self._addon_maximum_step_change, internal=1000.0, minimum=0.0)
         self._raw_deadband = self._num(
-            st, helper(self._suf("min_anderung_pro_schritt")), "minimum_step_change",
+            st, helper("min_anderung_pro_schritt_w"), "minimum_step_change",
             addon=self._addon_minimum_step_change, internal=0.0, minimum=0.0)
 
         # EP-Übernahme: Priorität und geschützte Mindestleistung aus dem Vorschlag.
-        # EP liefert die Mindestleistung nur in Watt -> nur bei output_unit=watt
-        # übernehmen; im Ampere-Modus greift der Fallback (Nutzerwert bleibt).
         if self.source == "ep":
             self.priority = int(self._ep_num(st, "prio", self.priority))
-            if self.output_unit == "watt":
-                self._raw_geschuetzt = self._ep_num(
-                    st, "geschutzte_mindestleistung_w", self._raw_geschuetzt
-                )
+            self._raw_geschuetzt = self._ep_num(
+                st, "geschutzte_mindestleistung_w", self._raw_geschuetzt
+            )
 
-        # Nach Watt umrechnen mit aktueller Phasenanzahl (kann später von select_phases angepasst werden)
         self._apply_raw_to_watt()
 
         actual = self._read_actual_power(st)
         self._actual_w = max(0.0 if actual.value is None else float(actual.value), 0.0)
-        # Ampere-Geräte (Wallbox) ohne gültige Istleistung fahren auf 0 A, wie ein
-        # Speicher bei ungültigem Sensor: Ohne Messwert ist nicht bekannt, was das
-        # Gerät zieht, und der Provider meldet einen Kommunikationsfehler über
-        # `unavailable`. Watt-Geräte bleiben bewusst beim bisherigen Verhalten.
-        if self.output_unit == 'ampere' and actual.state != STATE_VALID:
-            self.mark_inactive("istleistung_ungueltig")
-        if self.READS_WALLBOX_INTERFACE:
-            self._read_wallbox_release(st)
 
-        # Sollwert lesen; aus nativer Einheit nach Watt mit HA-Phasenanzahl umrechnen (für Genauigkeit)
-        raw_anf = self._num(st, self.entity_anforderung_w, "request", internal=0.0)
-        if self.output_unit == 'ampere':
-            self._anforderung_current_w = raw_anf * self._eff_for(self._ha_phases)
-        else:
-            self._anforderung_current_w = raw_anf
+        self._anforderung_current_w = self._num(st, self.entity_anforderung_w, "request",
+                                                internal=0.0)
 
         self._anforderung_age_s = now_ts - parse_ts(
             st.get(self.entity_anforderung_w + ".last_changed")
@@ -825,22 +722,8 @@ class ControllableDevice(Device):
         return self._note(self.entity_actual_w, "actual_power",
                           st.resolve_number(self.entity_actual_w, internal=0.0))
 
-    def _read_voltage(self, st: StateProxy, entity: Optional[str], role: str) -> float:
-        """Phasenspannung mit Plausibilitätsprüfung 180 < U < 260 V, sonst 230 V.
-
-        Ein Wert außerhalb des Fensters ist kein Messwert, sondern ein
-        Sensorfehler – und wird deshalb als `invalid` gemeldet, nicht als gültig.
-        """
-        if not entity:
-            return 230.0
-        resolved = st.resolve_number(entity, internal=230.0)
-        if resolved.state == STATE_VALID and not (180.0 < float(resolved.value) < 260.0):
-            resolved = Resolved(230.0, STATE_INVALID, SOURCE_INTERNAL)
-        self._note(entity, role, resolved)
-        return float(resolved.value)
-
     def _resolve_force_power(self, st: StateProxy) -> Optional[str]:
-        """Zwangsleistung lesen – immer Watt, auch im Ampere-Modus (wie reserve_w).
+        """Zwangsleistung in Watt lesen.
 
         Fehlt der Helfer, ist er ungültig oder steht auf 0, ist der Zwang
         unwirksam: ein Gerät ohne Sollwert kann nicht erzwungen werden. Die
@@ -856,99 +739,14 @@ class ControllableDevice(Device):
     def _clamp_force_w(self) -> float:
         """Zwangsleistung an den technischen Grenzen geklemmt.
 
-        Wird je Zuteilung neu gerechnet, weil select_phases die Grenzen
-        über _apply_raw_to_watt ändern kann.
+        Wird je Zuteilung neu gerechnet.
         """
         self._force_w = min(max(self._force_request_w, self.min_technisch_w),
                             self.max_technisch_w)
         return self._force_w
 
-    def select_phases(self, pool_w: float, now_ts: float) -> None:
-        """Wählt die Phasenanzahl für diesen Zyklus (zurückhaltende Umschaltstrategie).
-
-        Ladestart (Sollwert == 0): die höchstmögliche Phasenanzahl wählen, für die
-          der Pool das Minimum trägt. Reicht der Überschuss nur einphasig (z. B.
-          2 kW), wird einphasig mit der daraus resultierenden Ampere-Zahl geladen.
-        Aktives Laden (Sollwert > 0):
-          - Bei der aktuellen Phasenanzahl bleiben, solange sie das Minimum noch trägt.
-          - Nur HOCH schalten, wenn die aktuelle Phasenanzahl voll ausgereizt ist
-            (Pool übersteigt max_a).
-          - Nur RUNTER schalten, wenn die aktuelle Phasenanzahl das min_a nicht mehr trägt.
-        Die Hysterese-Sperrzeit gilt nur im aktiven Laden, nicht beim Ladestart.
-        """
-        if (self.output_unit != 'ampere' or len(self._allowed_phases) == 1
-                or not (self.eligible or self.force_active)):
-            return
-        # Unter Zwang entscheidet die Zwangsleistung statt des Pools, welche
-        # Phasenanzahl passt. Die Umschaltsperre bleibt – sie schützt Hardware.
-        if self.force_active:
-            pool_w = self._force_request_w
-
-        is_initial_start = self._anforderung_current_w < EPS_W
-
-        # Hysterese gilt nur während des aktiven Ladens
-        if not is_initial_start:
-            if (self._last_phase_change_ts > 0 and
-                    now_ts - self._last_phase_change_ts < self.phase_switch_delay_s):
-                return
-
-        if is_initial_start:
-            # Höchstmögliche Phasenanzahl, die der Pool am Minimum-Schwellwert trägt;
-            # andernfalls Fallback auf die niedrigste Phasenanzahl (einphasig).
-            selected = min(self._allowed_phases)  # Fallback: niedrigste
-            for ph in sorted(self._allowed_phases, reverse=True):
-                eff = self._eff_for(ph)
-                if eff > 0 and math.floor(pool_w / eff) >= self._raw_min:
-                    selected = ph
-                    break
-            reason = "Ladestart"
-        else:
-            # Zurückhaltend: nur umschalten, wenn erzwungen
-            eff_cur = self._eff_for(self._current_phases)
-            can_sustain = eff_cur > 0 and math.floor(pool_w / eff_cur) >= self._raw_min
-
-            if can_sustain:
-                # HOCH nur, wenn die aktuelle Phasenanzahl an der Maximalkapazität ist
-                higher = [ph for ph in self._allowed_phases if ph > self._current_phases]
-                if (higher and self._raw_max > 0 and eff_cur > 0
-                        and math.floor(pool_w / eff_cur) >= self._raw_max):
-                    selected = self._current_phases  # bleiben, sofern keine höhere Phase passt
-                    for ph in sorted(higher):
-                        eff = self._eff_for(ph)
-                        if eff > 0 and math.floor(pool_w / eff) >= self._raw_min:
-                            selected = ph
-                            break
-                    reason = "Hochschalten (max erreicht)"
-                else:
-                    selected = self._current_phases  # bleiben – kein Grund zu schalten
-                    reason = ""
-            else:
-                # RUNTER: aktuelle Phasenanzahl trägt das Minimum nicht mehr
-                lower = [ph for ph in self._allowed_phases if ph < self._current_phases]
-                selected = min(self._allowed_phases)  # Fallback
-                for ph in sorted(lower):
-                    eff = self._eff_for(ph)
-                    if eff > 0 and math.floor(pool_w / eff) >= self._raw_min:
-                        selected = ph
-                        break
-                reason = "Runterschalten (min unterschritten)"
-
-        if selected != self._current_phases:
-            log.info("EMS [%s] Phasenwechsel %d→%d  pool=%.0fW  L1=%.1fV L2=%.1fV L3=%.1fV  (%s)",
-                     self.id, self._current_phases, selected, pool_w,
-                     self._voltage_l1, self._voltage_l2, self._voltage_l3, reason)
-            self._current_phases = selected
-            self._last_phase_change_ts = now_ts
-            self._apply_raw_to_watt()
-            self._anforderung_age_s = 0.0
-
     def write_targets(self) -> List[WriteTarget]:
-        targets = [WriteTarget(self.entity_anforderung_w, "request", "input_number")]
-        if self.output_unit == "ampere" and len(self._allowed_phases) > 1:
-            targets.append(WriteTarget(
-                f"input_number.ems_{self._entity_prefix}_anzahl_phase",
-                "phase_count", "input_number"))
-        return targets
+        return [WriteTarget(self.entity_anforderung_w, "request", "input_number")]
 
     def consume_from_pool(self, remaining_w: float, _: float) -> float:
         """Reserviert schutz_w, damit binäre Geräte diese Leistung nicht verbrauchen."""
@@ -1104,55 +902,21 @@ class ControllableDevice(Device):
         # Annahme, und das Rampen-Timing spielt ohnehin keine Rolle mehr.
         # Unter Zwang und an seinem Ende zählt das Totband nicht – aber auch
         # dann nur bei echter Änderung, sonst altert last_changed nie.
-        # Phasenwechsel: Der Strom wird immer mitgeschrieben. Das Totband gilt in
-        # Watt der neuen Phasenzahl, der alte Sollwert aber in Watt der alten –
-        # sonst bliebe der Stromhelfer unverändert (z. B. 16 A einphasig → 16 A
-        # dreiphasig = 11 kW statt 6 A). Die Phase wird vor dem Strom geschrieben.
-        phase_changed = (self.output_unit == 'ampere'
-                         and self._current_phases != self._ha_phases)
-        write = (not self._runtime_active) or is_stop or start_ok or phase_changed or (
+        write = (not self._runtime_active) or is_stop or start_ok or (
             (self._force_active or self._force_released) and delta > 0) or (
             not is_start and delta > 0
             and (self.deadband_w <= 0 or delta >= self.deadband_w))
 
         ops: List[WriteOp] = []
-
-        # Phasenanzahl nur schreiben, wenn sie sich geändert hat (hält die HA-Schreibanzahl niedrig)
-        if self.output_unit == 'ampere' and self._current_phases != self._ha_phases:
-            ops.append(WriteOp("input_number", "set_value", {
-                "entity_id": f"input_number.ems_{self._entity_prefix}_anzahl_phase",
-                "value":     float(self._current_phases),
-            }, self.id))
-
         if write:
-            eff   = self._eff()
-            value = math.floor(self._new_w / eff) if self.output_unit == 'ampere' and eff > 0 else self._new_w
             ops.append(WriteOp("input_number", "set_value", {
                 "entity_id": self.entity_anforderung_w,
-                "value":     value,
+                "value":     self._new_w,
             }, self.id))
         else:
             self._new_w = self._anforderung_current_w  # Deadband aktiv – kein Schreibvorgang
 
         return ops
-
-    def _read_wallbox_release(self, st: StateProxy) -> None:
-        """Freigabe des Wallbox-Providers (D-070, Vertrag HEMS ↔ Wallbox-Provider 2.1).
-
-        `<entity_prefix>_freigabe: false` (nicht erreichbar, Gerätefehler, kein
-        Fahrzeug) nimmt das Gerät wie eine ungültige Istleistung aus der Regelung:
-        0 A, kein Anteil am Überschuss, kein Zwang. Fehlt die Entität oder das
-        Attribut, oder ist es kein Bool, gilt das Gerät als frei – keine
-        Information ist keine Sperre, und ein Heizstab steht nie in der Liste.
-        """
-        pfx = self._entity_prefix
-        freigabe = st.resolve_attribute_bool(WALLBOX_INTERFACE_ENTITY, f"{pfx}_freigabe")
-        grund = (st.getattr(WALLBOX_INTERFACE_ENTITY) or {}).get(f"{pfx}_sperrgrund")
-        if freigabe.value is False:
-            self._geraet_sperrgrund = grund if isinstance(grund, str) and grund else "gesperrt"
-            self.mark_inactive("wallbox_gesperrt")
-        else:
-            self._geraet_sperrgrund = None
 
     def to_status_dict(self) -> Dict:
         d: Dict = {
@@ -1182,28 +946,9 @@ class ControllableDevice(Device):
             # NICHT als "geschützte Mindestleistung" verglichen/angezeigt werden – dafür ist
             # dieser Rohwert da (Energy-Pilot Plan-Rückkopplung).
             "geschuetzte_mindestleistung_w": self.geschuetzte_mindestleistung_w,
-            "output_unit":           self.output_unit,
-            # Sperrgrund aus sensor.wallbox_provider_schnittstelle (D-070), sonst None.
+            # Sperrgrund eines Ladeziels (Unterklassen), sonst None.
             "geraet_sperrgrund":     self._geraet_sperrgrund,
         }
-        if self.output_unit == 'ampere':
-            eff = self._eff()
-            d["current_phases"]  = self._current_phases
-            d["allowed_phases"]  = self._allowed_phases
-            d["voltage_l1"]      = round(self._voltage_l1, 1)
-            d["voltage_l2"]      = round(self._voltage_l2, 1)
-            d["voltage_l3"]      = round(self._voltage_l3, 1)
-            d["new_a"]           = math.floor(self._new_w / eff) if eff > 0 else 0
-            # Effektiver Mindestleistungs-Schutz in Ampere (schutz_w über Phasen×Spannung
-            # zurückgerechnet), damit Ampere-Konsumenten (Energy Pilot) einheitengleich
-            # vergleichen können – analog zu new_a. Kein floor: Schutz nicht unterschätzen.
-            d["schutz_a"]        = round(self._schutz_w / eff, 2) if eff > 0 else 0.0
-            # Roher Schutz-Sockel in Ampere (nativer Nutzerwert, ohne Reserve/Puffer) –
-            # Pendant zu geschuetzte_mindestleistung_w für den einheitengleichen EP-Vergleich.
-            d["geschuetzte_mindestleistung_a"] = round(self._raw_geschuetzt, 2)
-            if len(self._allowed_phases) > 1 and self._last_phase_change_ts > 0:
-                remaining = self.phase_switch_delay_s - (self._now_ts - self._last_phase_change_ts)
-                d["phase_lock_remaining_s"] = max(0.0, round(remaining))
         return d
 
 
@@ -1360,7 +1105,7 @@ class BinaryDevice(Device):
         )
 
         # Ist-Leistung: reine Datenquelle für spätere Ausbaustufen, analog zu
-        # _read_voltage – direkter Sensor ohne Add-on-/Internal-Fallback-Kette,
+        # einem Messsensor – direkter Sensor ohne Add-on-/Internal-Fallback-Kette,
         # weil es kein Namenskonvention-Helfer ist.
         if self.power_actual_entity:
             resolved = st.resolve_number(self.power_actual_entity, internal=None)
@@ -1568,7 +1313,6 @@ class BatteryDevice(ControllableDevice):
     # alle Speicher, Freigaben je Speicher als `<prefix>_ladefreigabe` usw.
     PROVIDER_ENTITY = "sensor.battery_provider_schnittstelle"
     # Die Wallbox-Freigabe (D-070) gilt nicht für Speicher.
-    READS_WALLBOX_INTERFACE = False
 
     def __init__(self, id: str, allowed_modes: List[str], *,
                  soc_entity: str,
@@ -1590,7 +1334,6 @@ class BatteryDevice(ControllableDevice):
             entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_w",
             entity_prefix=prefix,
             label=label,
-            output_unit="watt",          # Speicher werden immer in Watt geregelt
         )
         self.soc_entity                       = soc_entity
         self.charge_power_entity              = charge_power_entity
@@ -1792,9 +1535,6 @@ class BatteryDevice(ControllableDevice):
         fürs Abschalten – der Speicher kann von jedem Ladewert unverzüglich auf 0.
         """
         return self.current_w
-
-    def select_phases(self, pool_w: float, now_ts: float) -> None:
-        return  # Speicher werden immer in Watt geregelt
 
     def resolve_force(self, st: StateProxy) -> None:
         return  # Speicher kennen keinen Zwang (D-053)

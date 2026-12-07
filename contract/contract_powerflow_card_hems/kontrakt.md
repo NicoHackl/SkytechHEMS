@@ -258,9 +258,9 @@ stehen, sind gar nicht erst enthalten.
   "switch_entity": "",                       // nur bei "binary_static"
   "power_actual_entity": "",                 // optional bei "binary_static", schlägt static_power_w
   "static_power_w": null,                    // float oder null, nur bei "binary_static"
-  "voltage_entities": ["", "", ""],          // nur bei "ampere", L1/L2/L3; leer = 230 V annehmen
-  "phases_entity": "",                       // nur bei "ampere", liefert die Phasenzahl
-  "phases_fallback": 3,                      // int, wenn phases_entity leer oder ungültig
+  "voltage_entities": ["", "", ""],          // seit 07.12.2026 immer leer (Ampere entfallen)
+  "phases_entity": "",                       // seit 07.12.2026 immer leer (Ampere entfallen)
+  "phases_fallback": 3,                      // seit 07.12.2026 immer 3, ohne Bedeutung
   "charge_power_entity": "",                 // nur bei "battery_split"
   "discharge_power_entity": "",              // nur bei "battery_split"
   "soc_entity": "",                          // nur class "battery"
@@ -350,18 +350,14 @@ Die Karte rechnet selbst. Alle Ergebnisse sind **Watt**, positiv bedeutet Verbra
 
 | `power_kind` | Gilt für | Herleitung |
 |---|---|---|
-| `watt` | `controllable` mit `output_unit: watt` und `wallbox` | Zustand von `power_entity` direkt; bei `wallbox` ist `power_entity` leer und die Karte nutzt den HEMS-Statuswert |
-| `ampere` | `controllable` mit `output_unit: ampere` | `power_entity` [A] × Summe der belegten `voltage_entities` (je fehlender oder ungültiger Spannung 230 V annehmen, begrenzt auf die Phasenzahl) |
+| `watt` | `controllable` und `wallbox` | Zustand von `power_entity` direkt; bei `wallbox` ist `power_entity` leer und die Karte nutzt den HEMS-Statuswert |
 | `binary_static` | `binary` | `switch_entity` ist `on` → `power_actual_entity` falls gesetzt und gültig, sonst `static_power_w`. Ist der Schalter `off` → `0` |
 | `battery_split` | `battery` mit zwei Sensoren | `charge_power_entity` − `discharge_power_entity` |
 | `battery_signed` | `battery` mit einem Sensor | Zustand von `power_entity`, bei `power_sign: "positiv_entladen"` mit −1 multipliziert |
 
-`power_kind: ampere` ist seit 07.12.2026 veraltet und entfällt mit dem Ampere-Modus des HEMS
-(gemeinsam mit der Watt-Umsetzung im Wallbox-Provider). Die Karte behält die Auswertung bis dahin.
-
-**Phasenzahl bei `ampere`:** Zustand von `phases_entity` als ganze Zahl; ist er leer, `unknown`,
-`unavailable` oder kein gültiger Wert aus `{1, 3}`, gilt `phases_fallback`. Bei einer Phase wird
-nur `voltage_entities[0]` verwendet, bei drei Phasen alle drei.
+`power_kind: ampere` gibt es seit 07.12.2026 nicht mehr (HEMS D-074). Die Felder
+`voltage_entities`, `phases_entity` und `phases_fallback` bleiben zur Kompatibilität mit festen
+Werten im Datensatz; die Karte wertet sie nicht mehr aus.
 
 Der Erzeuger setzt `power_kind` autoritativ aus der Gerätekonfiguration. Die Karte leitet ihn
 **nicht** aus `class` ab — dieselbe Klasse kann verschiedene Varianten haben.
@@ -472,11 +468,11 @@ dagegen als Gerät und nicht im Batterieknoten.
       }
     },
     {
-      "id": "wallbox_1", "label": "Wallbox", "class": "controllable", "power_kind": "ampere",
+      "id": "wallbox_1", "label": "Wallbox", "class": "wallbox", "power_kind": "watt",
       "icon": "mdi:ev-station", "farbe": "", "reihenfolge": 2,
-      "power_entity": "sensor.wallbox_1_istleistung",
+      "power_entity": "",
       "power_sign": "", "switch_entity": "", "power_actual_entity": "", "static_power_w": null,
-      "voltage_entities": ["", "", ""], "phases_entity": "input_number.ems_wallbox_anzahl_phase",
+      "voltage_entities": ["", "", ""], "phases_entity": "",
       "phases_fallback": 3,
       "charge_power_entity": "", "discharge_power_entity": "", "soc_entity": "", "capacity_kwh": null,
       "control": {
@@ -484,7 +480,7 @@ dagegen als Gerät und nicht im Batterieknoten.
         "technische_freigabe": "input_boolean.ems_wallbox_technische_freigabe",
         "modus": "input_select.ems_wallbox_modus",
         "prioritat": "input_number.ems_wallbox_prioritat",
-        "anforderung": "input_number.ems_wallbox_anforderung_leistung_a"
+        "anforderung": "input_number.ems_wallbox_anforderung_leistung_w"
       }
     },
     {

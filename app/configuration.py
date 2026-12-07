@@ -37,11 +37,9 @@ LEGACY_MODE = "auto"
 
 DEVICE_CLASSES: Tuple[str, ...] = ("controllable", "binary", "battery", "wallbox")
 LOG_LEVELS: Tuple[str, ...] = ("debug", "info", "warning", "error")
-OUTPUT_UNITS: Tuple[str, ...] = ("watt", "ampere")
 CHARGING_BACKENDS = ("", "evms", "wallbox_provider", "automation")
 # Anbindungen der Klasse wallbox – dort ist eine Anbindung Pflicht.
 WALLBOX_BACKENDS: Tuple[str, ...] = ("evms", "wallbox_provider", "automation")
-PHASE_VALUES: Tuple[str, ...] = ("1", "3", "1,3")
 POWER_SIGNS: Tuple[str, ...] = ("positiv_laden", "positiv_entladen")
 # Geltungsbereich der geschützten Mindestleistung. Der Standard ist bewusst der
 # bisherige Pfad: Bestandsanlagen dürfen ihr Regelverhalten nicht ändern.
@@ -481,7 +479,8 @@ def _normalize_device(raw: Dict[str, Any]) -> Dict[str, Any]:
         device["energy_in_house"] = bool(raw["energy_in_house"]) if "energy_in_house" in raw else True
     # Wallbox-Klasse: Ein Watt-Ladeziel mit Anbindung war bisher `controllable`
     # mit `charging_backend`. Es wird beim Lesen als `wallbox` geführt und beim
-    # nächsten Speichern so geschrieben. Ampere-Geräte bleiben unberührt.
+    # nächsten Speichern so geschrieben. Ampere-Geräte (D-074 entfallen) bleiben
+    # `controllable` und fallen in der Prüfung als ungültig auf.
     if (cls == "controllable" and _as_text(raw.get("charging_backend"))
             and (_as_text(raw.get("output_unit")) or "watt") == "watt"):
         cls = device["class"] = "wallbox"
@@ -496,16 +495,12 @@ def _normalize_device(raw: Dict[str, Any]) -> Dict[str, Any]:
     elif cls == "controllable":
         device.update({
             "actual_power_entity": _as_text(raw.get("actual_power_entity")),
+            # Nur noch gelesen, um Geräte aus der Zeit vor D-074 zu erkennen.
             "output_unit": _as_text(raw.get("output_unit")) or "watt",
             "charging_backend": _as_text(raw.get("charging_backend")),
             "charging_feedback_timeout_s": (
                 _as_float(raw["charging_feedback_timeout_s"], None)
                 if "charging_feedback_timeout_s" in raw else 90.0),
-            "phases": _as_text(raw.get("phases")) or "1",
-            "phase_switch_delay_s": _as_float(raw.get("phase_switch_delay_s"), 300.0),
-            "voltage_l1_entity": _as_text(raw.get("voltage_l1_entity")),
-            "voltage_l2_entity": _as_text(raw.get("voltage_l2_entity")),
-            "voltage_l3_entity": _as_text(raw.get("voltage_l3_entity")),
         })
         for key in CONTROLLABLE_FALLBACK_DEFAULTS:
             device[key] = _as_float(raw.get(key), None) if key in raw else None
@@ -932,6 +927,12 @@ def _validate_emergency(options: Dict[str, Any], result: ValidationResult) -> No
 
 
 def _validate_controllable(device: Dict[str, Any], fail) -> None:
+    if device["output_unit"] != "watt":
+        # D-074: keine automatische Umstellung – der Betreiber löscht das Gerät und
+        # legt Heizstäbe in Watt bzw. Wallboxen in der Klasse „Wallbox“ neu an.
+        fail("output_unit", "Der Ampere-Modus entfällt. Gerät löschen und als regelbares Gerät "
+                            "in Watt oder als Wallbox neu anlegen.")
+        return
     _optional_entity(device, "energy_entity", fail)
     if not device["charging_backend"]:
         _require_entity(device, "actual_power_entity", fail)
@@ -941,20 +942,10 @@ def _validate_controllable(device: Dict[str, Any], fail) -> None:
     if device["charging_backend"] not in CHARGING_BACKENDS:
         fail("charging_backend", "Zulässig sind leer, evms, wallbox_provider oder automation.")
     if device["charging_backend"]:
-        if device["output_unit"] != "watt":
-            fail("output_unit", "Die Wallbox-Anbindung erwartet Watt.")
         _number(device, "charging_feedback_timeout_s", fail, exclusive_minimum=0.0,
                 text="Endliche Zeit über 0 Sekunden für die Rückmeldung erforderlich.")
 
-    if device["output_unit"] not in OUTPUT_UNITS:
-        fail("output_unit", "Zulässig sind watt oder ampere.")
-    if device["phases"] not in PHASE_VALUES:
-        fail("phases", "Zulässig sind \"1\", \"3\" oder \"1,3\".")
-    _optional_entity(device, "voltage_l1_entity", fail)
-    _optional_entity(device, "voltage_l2_entity", fail)
-    _optional_entity(device, "voltage_l3_entity", fail)
-
-    unit = "A" if device["output_unit"] == "ampere" else "W"
+    unit = "W"
     minimum = _number(device, "technical_minimum", fail, minimum=0.0,
                       text=f"Pflichtfeld: endliche Zahl ab 0 {unit}.")
     maximum = _number(device, "technical_maximum", fail, exclusive_minimum=0.0,

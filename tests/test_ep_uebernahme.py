@@ -181,7 +181,7 @@ def test_manuell_respects_type_gate():
     ctrl = EMSController(
         [{"name": "wallbox_1", "class": "controllable",
           "actual_power_entity": "sensor.wb", "entity_prefix": "wallbox",
-          "allowed_modes": "nur_laden", "output_unit": "ampere", "phases": "1", **CTRL_FALLBACKS}],
+          "allowed_modes": "nur_laden", **CTRL_FALLBACKS}],
         residual_power_entity="sensor.s",
     )
     base = {
@@ -189,15 +189,15 @@ def test_manuell_respects_type_gate():
         "input_boolean.ems_wallbox_freigabe": "on",
         "input_boolean.ems_wallbox_technische_freigabe": "on",
         "input_number.ems_wallbox_prioritat": 1,
-        "input_number.ems_wallbox_min_technisch_a": 6,
-        "input_number.ems_wallbox_max_technisch_a": 16,
-        "input_number.ems_wallbox_geschutzte_mindestleistung_a": 0,
+        "input_number.ems_wallbox_min_technisch_w": 1380,
+        "input_number.ems_wallbox_max_technisch_w": 11000,
+        "input_number.ems_wallbox_geschutzte_mindestleistung_w": 0,
         "input_number.ems_wallbox_reserve_w": 0,
         "input_number.ems_wallbox_hoch_regelzeit_s": 0,
         "input_number.ems_wallbox_runter_regelzeit_s": 0,
-        "input_number.ems_wallbox_max_anderung_pro_schritt_a": 16,
-        "input_number.ems_wallbox_min_anderung_pro_schritt_a": 0,
-        "input_number.ems_wallbox_anforderung_leistung_a": 0,
+        "input_number.ems_wallbox_max_anderung_pro_schritt_w": 11000,
+        "input_number.ems_wallbox_min_anderung_pro_schritt_w": 0,
+        "input_number.ems_wallbox_anforderung_leistung_w": 0,
         "sensor.wb": 0, "sensor.s": 5000,
     }
     # modus manuell -> Typ-Gate greift -> aus

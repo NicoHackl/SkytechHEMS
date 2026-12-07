@@ -1,10 +1,10 @@
 # Vertrag: SkytechHEMS ↔ Skytech Energy Pilot
 
-**Version:** 2.0
+**Version:** 2.1
 
 **Status:** Dokumentierter Implementierungsstand mit bekannten Kompatibilitätsgrenzen; Schnittstellen-Entität `sensor.energy_pilot_schnittstelle` in beiden Projekten **implementiert**
 
-**Stand:** 20.10.2026
+**Stand:** 07.12.2026 (2.1: Ampere-Modus entfallen, HEMS D-074)
 
 **Geprüfte Codebasis:** SkytechHEMS `e5c0156`, Skytech-Energy-Pilot `e08e211`; Schnittstellen-Entität: SkytechHEMS D-070, Energy Pilot D-069.
 
@@ -68,9 +68,9 @@ die konfigurierten Geräte. Es gibt keinen umschließenden `devices`-Container.
 | `battery_residual_power_entity` | globale Gruppe | Separate Hausleistungsbilanz für AC-Speicher. |
 | `interval_s` | globale Gruppe | HEMS-Regelintervall in Sekunden. |
 | `class`, `entity_prefix`, `allowed_modes` | Geräte | Geräteklasse, Namenspräfix und erlaubte normale Regelmodi. |
-| `output_unit`, `request_entity` | Geräte | Native Sollwerteinheit und vollständige HEMS-Ausgabe-Entity-ID. |
-| `actual_power_entity` | `controllable` | Istleistung in Watt, auch bei Ampere-Ausgabe. |
-| `phase_entity`, `allowed_phases`, `voltage_entities` | `controllable` | Phasenhelfer, mögliche Phasenzahlen und konfigurierte Spannungssensoren; leere Verweise sind möglich. |
+| `output_unit`, `request_entity` | Geräte | Sollwerteinheit (seit 2.1 immer `watt`) und vollständige HEMS-Ausgabe-Entity-ID. |
+| `actual_power_entity` | `controllable` | Istleistung in Watt. |
+| `phase_entity`, `allowed_phases`, `voltage_entities` | `controllable` | Seit 2.1 immer leer (`""`, `[]`, `[]`); bleiben zur Kompatibilität. |
 | `switch_entity` | `binary` | Tatsächlicher Schaltzustand. |
 | `soc_entity`, `charge_power_entity`, `discharge_power_entity`, `power_entity`, `power_sign` | `battery` | Messwertzuordnung des Speichers. |
 | `available_charge_power_w`, `available_discharge_power_w`, `capacity_kwh` | `battery` | Konfigurierte Zahlenwerte, keine Entity-IDs. |
@@ -103,15 +103,14 @@ laufende Übernahme jeder HEMS-Konfigurationsänderung wird nicht zugesagt.
 | `status.pool_w`, `current_deficit_w`, `residual_bereinigt_w` | Verbraucherpool und bereinigte Netzbilanz. |
 | `status.battery_residual_bereinigt_w`, `hausdefizit_w` | Gesonderte AC-Speicherbilanz; kein Ersatz für den Verbraucherpool. |
 | Geräte: `priority` | Wirksame Priorität für den Vergleich mit `prio_vorschlag`. |
-| Geräte: `geschuetzte_mindestleistung_w` beziehungsweise `_a` | Roher wirksamer Schutzsockel; Vergleichswert für den Vorschlag. |
+| Geräte: `geschuetzte_mindestleistung_w` | Roher wirksamer Schutzsockel; Vergleichswert für den Vorschlag. |
 | Geräte: `eligible`, `source`, `freigabe`, `technische_freigabe` | Wirksame Freigabesituation; `eligible` enthält mehr Gates als der EP-Freigabevorschlag. |
 | Geräte: `runtime_active`, `inactive_reasons`, `write_error`, `ep_proposal_status` | Geräte- und Vorschlagsdiagnose. |
 
-Die Ampere-Varianten (`_a`, `new_a`, `schutz_a`) sind seit 07.12.2026 veraltet: Sie entfallen,
-sobald das HEMS den Ampere-Modus mit der Watt-Umsetzung im Wallbox-Provider entfernt. Danach
-liefert das HEMS nur noch Wattwerte.
+Die Ampere-Varianten (`_a`, `new_a`, `schutz_a`) und `output_unit` im Gerätestatus gibt es seit
+2.1 nicht mehr; das HEMS liefert nur Wattwerte.
 
-`schutz_w` beziehungsweise `schutz_a` enthalten zusätzliche Reserven und sind deshalb kein
+`schutz_w` enthält zusätzliche Reserven und sind deshalb kein
 Ersatz für den rohen Schutzsockel. EP ergänzt einen fehlenden Rohwert bei älteren HEMS-Ständen
 hilfsweise aus dem zugehörigen HA-Helfer; ein vorhandener HEMS-Statuswert hat Vorrang.
 
@@ -148,7 +147,6 @@ Felder je Gerätekonstellation:
 |---|---|---|
 | `binary`, normales Präfix | `prio`, `freigabe` | Beide Felder bei Quelle `ep`. |
 | `controllable`, Watt, normales Präfix | `prio`, `freigabe`, `geschutzte_mindestleistung_w` | Alle drei Felder bei Quelle `ep`. |
-| `controllable`, Ampere, normales Präfix | `prio`, `freigabe`, `geschutzte_mindestleistung_a` | Nur `prio` und `freigabe`; der Ampere-Schutzvorschlag wird derzeit nicht gelesen. |
 | EP-Sonderfall Präfix `batterie` | Nur `geschutzte_mindestleistung_w`; EP behandelt Priorität 1 und Freigabe als feste Planungsannahmen. | Nicht gleichbedeutend mit HEMS-Geräteklasse `battery`; keine pauschale Kompatibilitätszusage. |
 | HEMS-Geräteklasse `battery` | Kein vollständiger, ausdrücklich implementierter EP-Pfad. | HEMS kann sieben Felder lesen; EP liefert diesen Satz derzeit nicht. |
 
@@ -215,22 +213,20 @@ ruft dafür keine EP-HTTP-API auf.
    oder ausgelassen werden. Der Sonderfall `entity_prefix == "batterie"` ersetzt keine
    Unterstützung der Geräteklasse. Die zusätzlichen Speicher-Vorschläge sind nicht durchgängig
    vom Plan-Schema bis zum Verbraucher implementiert.
-2. **Ampere-Schutzsockel:** EP kann `<prefix>_geschutzte_mindestleistung_a` veröffentlichen; HEMS übernimmt in
-   `ControllableDevice.update_from_ha()` den Schutzvorschlag nur bei `output_unit == "watt"`.
-3. **Interne Werte und Add-on-Fallbacks:** HEMS kann fehlende oder ungültige HA-Eingaben aus
+2. **Interne Werte und Add-on-Fallbacks:** HEMS kann fehlende oder ungültige HA-Eingaben aus
    internen Werten beziehungsweise Add-on-Optionen ersetzen. EP liest die Schema-Entities aus
    HA und übernimmt diese Ersatzwertkette nicht vollständig. Auch das Original-Schreibgate
    verwendet HA-Modi und liest keine HEMS-internen Modi. Gleiche wirksame Eingaben sind daher
    ohne passende HA-Helfer nicht zugesagt.
-4. **Validierung:** HEMS prüft das Gültigkeitsfenster und verwendet seine Feldparser. Es führt keine
+3. **Validierung:** HEMS prüft das Gültigkeitsfenster und verwendet seine Feldparser. Es führt keine
    erneute vollständige EP-Plan-JSON-Schemaprüfung aus und prüft `schema_version` nicht als
    Versionsgate. Boolesche Vorschläge werden als echter Bool oder als `on`, `true`, `1` interpretiert;
    andere vorhandene Strings werden als boolesch falsch interpretiert. Nicht konvertierbare
    Zahlen fallen über den Zahlenparser zurück; `NaN` und Unendlich werden dort nicht ausdrücklich
    ausgeschlossen. Die Vorschlagsdiagnose ist kein vollständiger Typvalidierungsnachweis.
-5. **Lebenszeichen:** HTTP-Erreichbarkeit von HEMS ist kein Frischebeleg für den Regelzyklus.
+4. **Lebenszeichen:** HTTP-Erreichbarkeit von HEMS ist kein Frischebeleg für den Regelzyklus.
    Vorschlagsgültigkeit wird über Zeitfenster geprüft, nicht über den EP-Prozesszustand.
-6. **Tests:** Es gibt lokale Tests beider Seiten, aber bislang keine gemeinsame automatisierte
+5. **Tests:** Es gibt lokale Tests beider Seiten, aber bislang keine gemeinsame automatisierte
    Contract-Suite, die beide Implementierungen gegen denselben vollständigen Vertrag prüft.
 
 Diese Punkte dokumentieren den Bestand. Ihre Behebung benötigt eigene Codeänderungen und

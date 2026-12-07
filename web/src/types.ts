@@ -61,20 +61,8 @@ export interface ControllableDevice extends DeviceBase, ForceStatus {
   schutz_w: number
   /** Roher Sockel, wie der Nutzer ihn gepflegt hat — nicht schutz_w. */
   geschuetzte_mindestleistung_w: number
-  output_unit: 'watt' | 'ampere'
-  /** Sperrgrund aus sensor.wallbox_provider_schnittstelle (D-070), sonst null. */
+  /** Sperrgrund eines Ladeziels, sonst null. */
   geraet_sperrgrund?: string | null
-  /* Nur bei output_unit === 'ampere' vorhanden: */
-  current_phases?: number
-  allowed_phases?: number[]
-  voltage_l1?: number
-  voltage_l2?: number
-  voltage_l3?: number
-  new_a?: number
-  schutz_a?: number
-  geschuetzte_mindestleistung_a?: number
-  /** Nur solange die Phasenwechsel-Sperre läuft. */
-  phase_lock_remaining_s?: number
 }
 
 export interface BinaryDevice extends DeviceBase, ForceStatus {
@@ -406,15 +394,11 @@ export interface ConfigDevice {
 
   /* controllable */
   actual_power_entity?: string
+  /** Nur noch zum Erkennen alter Ampere-Geräte (D-074 entfallen). */
   output_unit?: 'watt' | 'ampere'
   charging_backend?: '' | 'evms' | 'wallbox_provider' | 'automation'
   charging_feedback_timeout_s?: number | null
-  phases?: string
-  phase_switch_delay_s?: number | null
-  voltage_l1_entity?: string
-  voltage_l2_entity?: string
-  voltage_l3_entity?: string
-  /** In der zu `output_unit` passenden Einheit, nicht in Watt. */
+  /** In Watt. */
   technical_minimum?: number | null
   technical_maximum?: number | null
   increase_delay_s?: number | null
@@ -632,9 +616,7 @@ export interface ConfigSupported {
   special_modes: string[]
   device_classes: DeviceClass[]
   log_levels: string[]
-  output_units: string[]
   charging_backends: string[]
-  phases: string[]
   power_signs: string[]
   protected_minimum_scopes: string[]
   global_defaults: Record<string, string | number | boolean>

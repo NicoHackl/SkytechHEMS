@@ -21,11 +21,7 @@ CHARGING_INTERFACES = {
 class ChargingDevice(ControllableDevice):
     """Ein Ladeziel mit Wattbudget und explizit gewählter Gegenstelle."""
 
-    READS_WALLBOX_INTERFACE = False
-
     def __init__(self, *, charging_backend: str, feedback_timeout_s: float, **kwargs):
-        if kwargs.get("output_unit", "watt") != "watt":
-            raise ValueError("Ladeziele erwarten Watt.")
         super().__init__(**kwargs)
         self.charging_backend = charging_backend
         self.interface_entity = CHARGING_INTERFACES[charging_backend]

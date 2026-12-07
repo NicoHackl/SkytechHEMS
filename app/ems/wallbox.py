@@ -50,7 +50,7 @@ class WallboxDevice(ChargingDevice):
 
     def __init__(self, *, min_runtime_s: float = 0.0, min_offtime_s: float = 0.0, **kwargs):
         kwargs.setdefault("entity_actual_w", "")
-        super().__init__(output_unit="watt", allowed_phases=[1], **kwargs)
+        super().__init__(**kwargs)
         self._addon_min_runtime_s = float(min_runtime_s)
         self._addon_min_offtime_s = float(min_offtime_s)
         self.mindestlaufzeit_s = self._addon_min_runtime_s

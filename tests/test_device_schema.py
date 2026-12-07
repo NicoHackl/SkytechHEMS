@@ -118,21 +118,6 @@ def test_schema_kennt_speicherdeckung_je_verbraucher():
         }
 
 
-def test_zwangsleistung_bleibt_im_ampere_modus_watt():
-    wallbox = _build_device_controls_schema(
-        _valid([{
-            "name": "wallbox_1", "class": "controllable", "entity_prefix": "wallbox",
-            "actual_power_entity": "sensor.wb", "allowed_modes": "auto",
-            "output_unit": "ampere", "phases": "1,3", **CTRL_FALLBACKS,
-        }]),
-        residual_power_entity="sensor.ueberschuss", interval_s=3,
-    )[1]
-    entities = {item["entity"] for item in wallbox["items"]}
-    assert "input_number.ems_wallbox_force_leistung_w" in entities
-    assert "input_number.ems_wallbox_force_leistung_a" not in entities
-    assert "input_number.ems_wallbox_max_technisch_a" in entities
-
-
 def test_speicher_hat_keinen_zwang_helfer():
     battery = _build_device_controls_schema(
         _valid([{

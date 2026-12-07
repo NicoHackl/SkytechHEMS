@@ -1,6 +1,6 @@
 # Ergänzender Vertrag: HEMS ↔ Wallbox-Provider in Watt
 
-**Version: 0.1 — 21.10.2026.**
+**Version: 0.2 — 07.12.2026** (Ampere-Vertrag entfallen).
 
 | Seite | Stand |
 |---|---|
@@ -9,8 +9,9 @@
 | Hardware | go-e noch nicht geliefert; Modell/Firmware und Verhalten offen |
 
 Das [Watt-Ladeprotokoll 1](charging_protocol.md) ist die neue Schnittstelle.
-Der [bisherige Ampere-Vertrag 2.1](contract_hems_wallbox_provider.md) bleibt bis zur
-bewussten Migration aktiv. Keine stillschweigende Konvertierung bestehender Konfiguration.
+Der [bisherige Ampere-Vertrag](contract_hems_wallbox_provider.md) ist seit 07.12.2026
+entfallen; gültig bleiben dort nur die mit dem Watt-Weg geteilten Teile (Lebenszeichen,
+Schnittstellen-Entität, Betriebsart). Keine stillschweigende Konvertierung bestehender Konfiguration.
 
 Der Provider muss eine vollständige Rückmeldung inklusive Istleistung, dynamischen
 Wattgrenzen, Prozess-/Zuordnungskennung und Zähler unter seiner bestehenden einen
@@ -20,9 +21,6 @@ HEMS liefert Watt-Helfer und Zuordnungsbestätigung. Der Provider übernimmt Str
 Phasenwahl, technische Umschaltabläufe und erneute Prüfung vor jedem Gerätebefehl.
 Genau eine Quelle je Anschluss: direkter HEMS-Weg, EVMS oder manuell. Die endgültige
 Provider-Konfiguration und Migration dieser Quellenauswahl werden mit der Umsetzung festgelegt.
-
-Die zusätzlichen HEMS-Attribute `ladevertrag_version` und `ladeziele` können von
-bestehenden Ampere-Empfängern ignoriert werden; sie ändern den alten Vertrag nicht.
 
 ## Noch zu implementieren und abzunehmen
 

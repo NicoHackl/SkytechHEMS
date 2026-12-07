@@ -167,7 +167,7 @@ Das Steuerschema der Oberfläche, abgeleitet aus der aktuellen Gerätekonfigurat
 Gruppen: zuerst `{"name": "global", "label": "Global", "schema_version": 2, "items": […]}`,
 danach je Gerät `{"name": "<technische ID>", "label": "<Anzeigename>", "items": […]}`.
 Die bisherige Form bleibt additiv kompatibel. Geräte ergänzen `class`, `entity_prefix`,
-`output_unit`, `allowed_modes`, `control_policy`, `request_entity` sowie je nach Klasse
+`output_unit` (seit D-074 immer `watt`), `allowed_modes`, `control_policy`, `request_entity` sowie je nach Klasse
 `actual_power_entity` oder `switch_entity`. Jedes Item trägt weiterhin `entity` und `label` und
 zusätzlich `key`, `kind`, `unit` (falls vorhanden), `role` und `planning_relevant`.
 Seit D-061 additiv: `internal_editable` (ohne HA-Helfer im HEMS einstellbar; `false` genau für

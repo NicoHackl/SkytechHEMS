@@ -19,7 +19,7 @@ verteilt.
 | Pool-Verteilung nach Priorität, Kaskade, One-Change-Limit | fertig | [architektur.md](architektur.md) |
 | Zeitschutz binärer Geräte (Mindestlauf-/Auszeit, Abschaltverzögerung) | fertig | [datenmodell.md](datenmodell.md) |
 | Rampenbegrenzung und Totband regelbarer Geräte | fertig | |
-| Ampere-Ausgabe und automatische Phasenumschaltung | fertig | |
+| Ampere-Ausgabe und automatische Phasenumschaltung | entfallen (D-074, 07.12.2026) | Strom und Phasen wählt der Wallbox-Provider |
 | Hard-Lockout bei ungültigem Überschuss-Sensor | fertig | |
 | Konfigurationsgetriebene Geräteliste ohne Codeänderung | fertig | [konfiguration.md](konfiguration.md) |
 | Zwangsbetrieb je Gerät über `_force`-Helfer, regelbar mit Leistungsvorgabe | fertig | D-053 |

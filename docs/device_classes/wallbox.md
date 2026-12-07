@@ -28,7 +28,8 @@ Umsetzungsplan: [erweiterungen/wallbox_klasse/plan.md](../../erweiterungen/wallb
 Kein `actual_power_entity`, keine Phasen und Spannungen: die Istleistung kommt aus der
 Rückmeldung der Gegenstelle. Ein bisheriger Eintrag `class: controllable` mit
 `output_unit: watt` und `charging_backend` wird beim Laden als `wallbox` gelesen und beim
-nächsten Speichern so geschrieben. Ampere-Geräte bleiben `controllable`.
+nächsten Speichern so geschrieben. Ampere-Geräte bleiben `controllable` und werden seit D-074
+als ungültig gemeldet.
 
 ## HA-Helfer am Ladepunkt
 

@@ -234,7 +234,7 @@ export function Status() {
             <div className="section-title"><Icon name="sliders" size={14} />Regelbare Verbraucher</div>
             {controllable.length ? (
               <div className="device-grid">
-                {controllable.map((device) => <ControllableCard key={device.id} device={device} elapsed={elapsed} />)}
+                {controllable.map((device) => <ControllableCard key={device.id} device={device} />)}
               </div>
             ) : (
               <div className="card"><div className="empty">Keine regelbaren Verbraucher konfiguriert.</div></div>
@@ -419,31 +419,14 @@ function UebersprungenCard({ issue }: { issue: InactiveDeviceIssue }) {
   )
 }
 
-function ControllableCard({ device, elapsed }: { device: ControllableDevice; elapsed: number }) {
+function ControllableCard({ device }: { device: ControllableDevice }) {
   const state: CardState = device.force_active
     ? 'active'
     : !device.eligible || !device.runtime_active
       ? 'off' : device.new_w > 0 ? 'active' : 'idle'
   const changed = Math.round(device.new_w) !== Math.round(device.anforderung_current_w)
-  const isAmpere = device.output_unit === 'ampere'
-
-  // Der aktuelle Sollwert steht immer in Watt; fuer die Anzeige in Ampere wird
-  // ueber Phasen x Spannung zurueckgerechnet, genau wie beim Schreiben.
-  const phases = isAmpere ? device.current_phases ?? 1 : 1
-  const voltageL1 = device.voltage_l1 ?? 230
-  const voltageL2 = device.voltage_l2 ?? 230
-  const voltageL3 = device.voltage_l3 ?? 230
-  const effectiveVoltage = isAmpere ? (phases === 1 ? voltageL1 : voltageL1 + voltageL2 + voltageL3) : 1
-
-  const currentLabel = isAmpere && effectiveVoltage > 0
-    ? `${Math.floor(device.anforderung_current_w / effectiveVoltage)} A (${fmtW(device.anforderung_current_w)})`
-    : fmtW(device.anforderung_current_w)
-  const targetLabel = isAmpere
-    ? (device.new_a != null ? `${device.new_a} A (${fmtW(device.new_w)})` : '–')
-    : fmtW(device.new_w)
-
-  const multiPhase = isAmpere && (device.allowed_phases?.length ?? 0) > 1
-  const phaseLock = multiPhase ? Math.max(0, (device.phase_lock_remaining_s ?? 0) - elapsed) : 0
+  const currentLabel = fmtW(device.anforderung_current_w)
+  const targetLabel = fmtW(device.new_w)
 
   return (
     <DeviceCard
@@ -459,20 +442,6 @@ function ControllableCard({ device, elapsed }: { device: ControllableDevice; ela
       <KeyValue label="Anforderung" value={currentLabel} />
       <KeyValue label="Zuteilung" value={fmtW(device.alloc_w)} />
       <KeyValue label="Schutz (effektiv)" value={fmtW(device.schutz_w)} tone="muted" />
-      {isAmpere ? (
-        <KeyValue
-          label="Spannung"
-          value={phases === 1 ? `L1 ${voltageL1} V` : `L1/L2/L3 ${voltageL1}/${voltageL2}/${voltageL3} V`}
-          tone="muted"
-        />
-      ) : null}
-      {multiPhase ? (
-        <KeyValue
-          label="Phasen"
-          value={phaseLock > 0 ? `${phases}-phasig (Sperre ${fmtDur(phaseLock)})` : `${phases}-phasig`}
-          tone={phaseLock > 0 ? 'muted' : 'plain'}
-        />
-      ) : null}
       <KeyValue label="Neu an HA" value={targetLabel} tone={changed ? 'warn' : 'plain'} />
     </DeviceCard>
   )

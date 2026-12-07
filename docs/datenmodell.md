@@ -43,7 +43,7 @@ gültiger HA-Helfer → HEMS-interner Wert → Add-on-Feld → interner Default
 
 Nie intern einstellbar sind `ems_pv_regelung_aktiv`, `freigabe`, `technische_freigabe`, `force`
 und `force_leistung_w` — siehe [Doppelte Auflösung](device_classes/global.md#doppelte-auflösung-von-ha-entitäten).
-Die **Ausgabe**-Helfer (`anforderung_*`, `anzahl_phase`) haben keinen Fallback: ein Sollwert lässt
+Die **Ausgabe**-Helfer (`anforderung_*`) haben keinen Fallback: ein Sollwert lässt
 sich nicht erfinden.
 
 Die Tabellen in diesem Abschnitt sind eine Übersicht. Kanonische Detailreferenz sind die Seiten
@@ -74,22 +74,20 @@ für [globale Werte](device_classes/global.md), [regelbare Geräte](device_class
 
 ### Regelbare Geräte
 
-`output_unit=watt` → Suffix `_w` und Werte in Watt, `output_unit=ampere` → Suffix `_a` und Werte in
-Ampere. `reserve_w` ist **immer** in Watt.
+Alle Werte in Watt (Suffix `_w`); die früheren `_a`-Helfer und `anzahl_phase` gibt es seit D-074
+nicht mehr.
 
 | Suffix | Einheit | Funktion |
 |---|---|---|
-| `min_technisch_w` / `_a` | W / A | Untere technische Grenze; Sollwerte dazwischen rasten auf `0` oder das Minimum |
-| `max_technisch_w` / `_a` | W / A | Obere technische Grenze |
-| `geschutzte_mindestleistung_w` / `_a` | W / A | Garantiert reservierter Sockel dieses Geräts |
+| `min_technisch_w` | W | Untere technische Grenze; Sollwerte dazwischen rasten auf `0` oder das Minimum |
+| `max_technisch_w` | W | Obere technische Grenze |
+| `geschutzte_mindestleistung_w` | W | Garantiert reservierter Sockel dieses Geräts |
 | `reserve_w` | W | Zusätzlicher Puffer des Geräts |
 | `hoch_regelzeit_s`, `runter_regelzeit_s` | s | Mindestabstand zwischen Regelschritten; gilt auch bei Netzbezug (D-055) |
-| `max_anderung_pro_schritt_w` / `_a` | W / A | Maximale Änderung je Zyklus |
-| `min_anderung_pro_schritt_w` / `_a` | W / A | Totband — kleinere Änderungen werden nicht geschrieben; Abschalten auf `0` geht immer durch, ein Start aus `0` erst ab dem Totband |
-| `min_umschaltzeit_s` | s | Phasenwechsel-Hysterese; Fallback `phase_switch_delay_s`, dann 30 s. Ein gültiger Wert `0` gilt als „keine Sperrzeit" und wird nicht ersetzt |
-| `force_leistung_w` | W (**immer** Watt) | Zwangsleistung (D-053), nur mit `force: on` wirksam; geklemmt auf `[min_technisch, max_technisch]`, sofort ohne Rampe und Totband geschrieben; das Zwang-Ende springt ebenso sofort auf die Pool-Zuteilung. Fehlend, ungültig oder `0` → Zwang unwirksam |
-| `anforderung_leistung_w` / `_a` **(Ausgabe)** | W / A | Vom EMS geschriebener Sollwert, im Ampere-Modus ganzzahlig abgerundet |
-| `anzahl_phase` **(Ausgabe)** | 1 oder 3 | Gewählte Phasenzahl, nur bei `phases="1,3"` |
+| `max_anderung_pro_schritt_w` | W | Maximale Änderung je Zyklus |
+| `min_anderung_pro_schritt_w` | W | Totband — kleinere Änderungen werden nicht geschrieben; Abschalten auf `0` geht immer durch, ein Start aus `0` erst ab dem Totband |
+| `force_leistung_w` | W | Zwangsleistung (D-053), nur mit `force: on` wirksam; geklemmt auf `[min_technisch, max_technisch]`, sofort ohne Rampe und Totband geschrieben; das Zwang-Ende springt ebenso sofort auf die Pool-Zuteilung. Fehlend, ungültig oder `0` → Zwang unwirksam |
+| `anforderung_leistung_w` **(Ausgabe)** | W | Vom EMS geschriebener Sollwert |
 
 Dazu je Gerät ein externer Ist-Leistungs-Sensor (`actual_power_entity`) und optional die
 Spannungssensoren L1/L2/L3.
@@ -179,7 +177,6 @@ auf `standby`; die übrigen laufen weiter. Ohne Ist-Leistung wäre die Pool-Bere
 | `actual_power_entity` je regelbarem Gerät | Ist-Leistung in Watt |
 | `switch_entity` je binärem Gerät | Tatsächlicher Schaltzustand |
 | `power_actual_entity` je binärem Gerät (optional) | Ist-Leistung in Watt, reine Datenquelle ohne Regelwirkung |
-| `voltage_l1/l2/l3_entity` | Phasenspannungen in Volt, Fallback je 230 V |
 | `soc_entity` je Speicher | Ladezustand in Prozent |
 | `charge_power_entity` / `discharge_power_entity` je Speicher | Ist-Leistung in Watt, beide ≥ 0 |
 | `power_entity` + `power_sign` je Speicher | Alternative: eine signierte Entität für beide Richtungen |
@@ -229,7 +226,7 @@ Jedes Gerät trägt zusätzlich:
 |---|---|---|
 | `entity_diagnostics` | Objekt | `{entity_id: {role, state, source, value}}`; `value` (D-061) ist der wirksame Wert und fehlt bei Schreibzielen |
 | `runtime_active` | bool | `false`, wenn ein Schreibziel fehlt, unbrauchbar ist oder der letzte Schreibversuch fehlschlug |
-| `inactive_reasons` | Liste | `schreibziel_fehlt`, `schreibziel_nicht_verfuegbar`, `schreibziel_ungueltig`, `schreiben_fehlgeschlagen`, `istleistung_ungueltig` (nur Ampere-Geräte) |
+| `inactive_reasons` | Liste | `schreibziel_fehlt`, `schreibziel_nicht_verfuegbar`, `schreibziel_ungueltig`, `schreiben_fehlgeschlagen`, `istleistung_ungueltig` (nur Ladeziel-Geräte) |
 | `write_error` | string oder `null` | Bereinigte Fehlermeldung des letzten Schreibversuchs |
 
 Regelbare und binäre Geräte tragen außerdem die Zwangsfelder (D-053):
@@ -250,10 +247,8 @@ Damit ist beantwortbar, welcher Wert gerade wirkt und warum nicht der aus Home A
 
 Regelbares Gerät: `type`, `id`, `label`, `priority`, `eligible`, `source`, `actual_w`,
 `anforderung_current_w`, `alloc_w`, `new_w`, `schutz_w`, `geschuetzte_mindestleistung_w`,
-`output_unit`, `geraet_sperrgrund` (Sperrgrund aus `sensor.wallbox_provider_schnittstelle`, D-070;
-sonst `null`). Im Ampere-Modus zusätzlich `current_phases`, `allowed_phases`, `voltage_l1..l3`,
-`new_a`, `schutz_a`, `geschuetzte_mindestleistung_a` und — solange die Sperre läuft —
-`phase_lock_remaining_s`.
+`geraet_sperrgrund` (Sperrgrund eines Ladeziels, sonst `null`). `output_unit` und die
+Ampere-Felder (`current_phases`, `new_a`, `schutz_a` …) sind mit D-074 entfallen.
 
 Binäres Gerät: `type`, `id`, `label`, `priority`, `eligible`, `source`, `power_w`, `actual_on`,
 `anforderung_an`, `desired_on`, `candidate_on`, `final_on`, `in_min_runtime`, `switch_age_s`,

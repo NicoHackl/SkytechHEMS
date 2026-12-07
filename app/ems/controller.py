@@ -101,8 +101,6 @@ def _build_devices(device_configs: List[dict]) -> List[Device]:
             ))
 
         elif cls == "controllable":
-            output_unit = cfg["output_unit"]
-            suffix      = "a" if output_unit == "ampere" else "w"
             device_type = ChargingDevice if cfg["charging_backend"] else ControllableDevice
             charging_options = ({
                 "charging_backend": cfg["charging_backend"],
@@ -112,15 +110,9 @@ def _build_devices(device_configs: List[dict]) -> List[Device]:
                 id=name,
                 allowed_modes=modes,
                 entity_actual_w=cfg["actual_power_entity"],
-                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_{suffix}",
+                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_w",
                 entity_prefix=prefix,
                 label=label,
-                output_unit=output_unit,
-                allowed_phases=[int(value) for value in cfg["phases"].split(",")],
-                voltage_l1_entity=cfg["voltage_l1_entity"] or None,
-                voltage_l2_entity=cfg["voltage_l2_entity"] or None,
-                voltage_l3_entity=cfg["voltage_l3_entity"] or None,
-                phase_switch_delay_s=cfg["phase_switch_delay_s"],
                 technical_minimum=cfg["technical_minimum"],
                 technical_maximum=cfg["technical_maximum"],
                 increase_delay_s=cfg["increase_delay_s"],
@@ -711,14 +703,12 @@ class EMSController:
             # gegenüber Binärgeräten. Binärgeräte wurden oben bereits in
             # dieselbe Prioritätsfolge einbezogen.
             for device in sorted_ctrl:
-                device.select_phases(remaining_w, now_ts)
                 remaining_w = device.allocate_protected_minimum(remaining_w)
         else:
             # Bestandsverhalten: Die geschützte Mindestleistung wirkt nur bei
             # der Binärentscheidung; regelbare Geräte erhalten zunächst allein
             # ihr technisches Minimum.
             for device in sorted_ctrl:
-                device.select_phases(remaining_w, now_ts)
                 remaining_w = device.allocate_minimum(remaining_w)
 
         # Danach fließt jeder noch freie Watt nach Priorität bis zur jeweiligen

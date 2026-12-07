@@ -17,7 +17,7 @@ import type {
    ist nur die Entwurfsposition — die fachliche Identität bleibt `name`. */
 
 const KLASSEN_LABEL: Record<DeviceClass, string> = {
-  controllable: 'Regelbar (Heizstab, Ampere-Wallbox)',
+  controllable: 'Regelbar (Heizstab)',
   binary: 'Binär (AN/AUS)',
   battery: 'AC-Speicher',
   wallbox: 'Wallbox (Ladepunkt in Watt)',
@@ -32,9 +32,7 @@ export function neuesGeraet(klasse: DeviceClass, supported: ConfigSupported): Co
   if (klasse === 'controllable') {
     return {
       ...basis, ...defaults,
-      actual_power_entity: '', output_unit: 'watt', phases: '1',
-      phase_switch_delay_s: 300,
-      voltage_l1_entity: '', voltage_l2_entity: '', voltage_l3_entity: '',
+      actual_power_entity: '',
     }
   }
   if (klasse === 'binary') {

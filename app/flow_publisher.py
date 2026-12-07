@@ -190,10 +190,8 @@ def power_kind(group: Dict[str, Any]) -> str:
     kann verschiedene Varianten haben.
     """
     cls = group.get("class")
-    if cls == "controllable":
-        return "ampere" if group.get("output_unit") == "ampere" else "watt"
-    if cls == "wallbox":
-        return "watt"
+    if cls in ("controllable", "wallbox"):
+        return "watt"  # Ampere-Modus entfällt (D-074)
     if cls == "binary":
         return "binary_static"
     if cls == "battery":
@@ -210,12 +208,9 @@ def _device_entry(group: Dict[str, Any], config: Dict[str, Any],
     cls = group["class"]
     kind = power_kind(group)
 
-    voltages = list(group.get("voltage_entities") or []) if cls == "controllable" else []
-    voltages = (voltages + ["", "", ""])[:3]
-
-    # phases ist "1", "3" oder "1,3" — der Rueckfallwert ist die groesste
-    # zulaessige Phasenzahl, denn ohne Helfer regelt das Geraet dreiphasig.
-    phases = [int(value) for value in (config.get("phases") or "3").split(",")]
+    # Spannungen und Phasen gab es nur im Ampere-Modus (D-074 entfallen); die Felder
+    # bleiben für die Karte mit festen Werten.
+    voltages = ["", "", ""]
 
     entry: Dict[str, Any] = {
         "id": group["name"],
@@ -234,7 +229,7 @@ def _device_entry(group: Dict[str, Any], config: Dict[str, Any],
         "static_power_w": None,
         "voltage_entities": voltages,
         "phases_entity": "",
-        "phases_fallback": max(phases) if cls in ("controllable", "wallbox") else 3,
+        "phases_fallback": 3,
         "charge_power_entity": "",
         "discharge_power_entity": "",
         "soc_entity": "",
@@ -251,7 +246,6 @@ def _device_entry(group: Dict[str, Any], config: Dict[str, Any],
 
     if cls == "controllable":
         entry["power_entity"] = group.get("actual_power_entity", "")
-        entry["phases_entity"] = group.get("phase_entity", "")
     elif cls == "binary":
         entry["switch_entity"] = group.get("switch_entity", "")
         entry["power_actual_entity"] = config.get("power_actual_entity", "")

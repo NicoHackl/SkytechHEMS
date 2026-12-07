@@ -20,8 +20,8 @@ Die Frist ist vor Inbetriebnahme passend zum Rückmeldetakt festzulegen.
 `actual_power_entity` bleibt leer: Istleistung kommt aus dem Schnittstellen-Schnappschuss.
 
 Die vorhandenen sechs Grenz-/Rampenfelder bleiben verpflichtend, ausschließlich in
-Watt beziehungsweise Sekunden. Geräte ohne `charging_backend` behalten die bisherige
-Watt-/Ampere-Regelung und das bisherige Freigabeverhalten.
+Watt beziehungsweise Sekunden. Geräte ohne `charging_backend` sind regelbare Verbraucher in
+Watt; den Ampere-Modus gibt es seit 07.12.2026 nicht mehr (HEMS D-074).
 
 | Anbindung | Rückmeldung an HEMS |
 |---|---|
@@ -150,10 +150,10 @@ Genau ein Steuerungsweg pro physischem Anschluss; direkte und virtuelle Abbildun
 Anschlusses nicht parallel im HEMS eintragen. Konfigurationsprüfung über Repo-/Systemgrenzen
 ist noch nicht implementiert. Kein automatischer Ausweichweg bei EVMS-Ausfall.
 
-Bestehende Ampere-Installationen werden nicht automatisch konvertiert. Der Nutzer richtet
-Watt-Helfer und Wattgrenzen ein, aktiviert einen passenden Empfänger und wechselt dann
-bewusst die HEMS-Anbindung. Der Provider unterstützt das Protokoll seit 07.12.2026 über den
-Befehlsweg `hems_watt` (HEMS) und `evms` (EVMS); ohne Eintrag bleibt er im Ampere-Weg.
+Den Ampere-Weg gibt es seit 07.12.2026 weder im HEMS noch im Provider (HEMS D-074).
+Bestehende Ampere-Geräte werden nicht automatisch umgestellt: Das HEMS meldet sie als ungültig,
+der Betreiber löscht sie und legt die Wallbox in der Klasse `wallbox` mit Watt-Helfern neu an.
+Im Provider wählt er den Befehlsweg `hems_watt` (HEMS) oder `evms` (EVMS).
 
 ## Softwareprüfung
 

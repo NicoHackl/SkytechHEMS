@@ -2,13 +2,13 @@
 
 ## Gemeinsamer Contract-Stand — 06.10.2026
 
-EP unterstützt `battery` nicht ausdrücklich in der Discovery. Der Ampere-Schutzvorschlag wird nicht durchgängig übernommen; EP liest die HEMS-interne Ersatzwertkette nicht vollständig.
+EP unterstützt `battery` nicht ausdrücklich in der Discovery. EP liest die HEMS-interne Ersatzwertkette nicht vollständig.
 Details und geprüfte Codebasis: [gemeinsamer Vertrag](../contract/contract_hems_energy_pilot/contract_hems_energy_pilot.md).
 
 ## Provider-Schnittstellen — 07.10.2026
 
-HEMS-Lebenszeichen (D-062) und "ungültige Istleistung ⇒ 0 A" für Ampere-Geräte sind im HEMS
-implementiert. Ob ein Provider sie auswertet, steht im jeweiligen Vertrag unter `contract/`.
+HEMS-Lebenszeichen (D-062) ist im HEMS implementiert; „ungültige Istleistung ⇒ 0 A“ galt nur
+für Ampere-Geräte und ist mit D-074 entfallen. Ob ein Provider sie auswertet, steht im jeweiligen Vertrag unter `contract/`.
 Physische Ausführung bestätigt das HEMS weiterhin nicht.
 
 **Vor jeder Annahme lesen.** Diese Datei existiert, weil Doku und Code auseinanderlaufen. Steht
@@ -74,8 +74,6 @@ Dinge, die schon einmal Zeit gekostet haben:
   (abgelaufen; je Feld nur der frischere) — wer diese Filter entfernt, holt die Altwerte zurück.
 - **Interne Timer überleben keinen Neustart.** `_off_since_ts` und die Rampen-Zeitstempel liegen im
   Speicher. Nach einem Add-on-Neustart beginnt der Zeitschutz von vorn.
-- **Ampere-Modus rechnet intern in Watt.** Nur beim Schreiben wird abgerundet. Wer Ampere-Werte
-  vergleicht, muss `new_a` bzw. `schutz_a` nehmen, nicht die Watt-Felder durch die Spannung teilen.
 - **Der Namensraum `ems_speicher_*` gehört nicht dem HEMS.** In dieser Anlage hat früher eine
   eigene HA-Automation den E3DC über `input_number.ems_speicher_mindesladeleistung_1/2`,
   `ems_speicher_soc_mindestwert_1/2` und `input_boolean.ems_speicher_regelung_stufe_1_aktiv`
@@ -138,7 +136,6 @@ entfallen ersatzlos ([D-064](adr/D-064-netzlade-helfer-entfallen.md)).
 
 | ID | Beschreibung | Auswirkung | Umgehung |
 |---|---|---|---|
-| B-1 | Im Ampere-Modus rechnen Deadband und Schreib-Guard in [`app/ems/devices.py`](../app/ems/devices.py) (`get_write_ops`) in **Watt**, geschrieben werden aber abgerundete Ampere. Eine Watt-Änderung unter 1 A ergibt denselben Ampere-Wert und löst trotzdem einen Schreibvorgang aus | Der identische Wert wird erneut geschrieben, `last_changed` springt und stört das Rampen-Timing. Nur bei `output_unit=ampere`, vor allem bei `min_anderung_pro_schritt_a = 0` | `min_anderung_pro_schritt_a` > 0 setzen. Fix: Ziel- gegen Ist-**Ampere** vergleichen und das Totband ebenfalls in Ampere prüfen |
 | B-3 | `POST /api/set` schränkt die Ziel-Entität innerhalb der erlaubten Domains nicht auf `ems_*` ein | Wer den Endpunkt direkt aufruft, kann jeden `input_*`-Helfer setzen. Hinter dem Ingress authentifiziert, deshalb bewusst belassen | — |
 
 ## Offene Fachfragen der AC-Speicher-Erweiterung
@@ -211,9 +208,9 @@ EVMS läuft noch nicht; der bestehende Wallbox-Provider liefert noch nicht das n
 Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbindung
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
-**Ampere-Modus veraltet (D-074, 07.12.2026):** Ampere-Modus, Phasenwahl und Spannungssensoren
-funktionieren noch, entfallen aber zusammen mit der Watt-Umsetzung im Wallbox-Provider. Neue
-Wallboxen nur noch als Klasse `wallbox` anlegen.
+**Ampere-Modus entfallen (D-074, 07.12.2026):** Ein Gerät mit `output_unit: ampere` wird als
+ungültig gemeldet und nicht geregelt; der Betreiber löscht es und legt die Wallbox als Klasse
+`wallbox` neu an. Beim Löschen setzt das HEMS den alten Ampere-Helfer einmal auf 0.
 
 **Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern, Fahrzeugwerte und Oberfläche
 sind implementiert, ebenso Zuteilungsrang und Wallbox-Energie für Data Insight (Vertrag 0.5).

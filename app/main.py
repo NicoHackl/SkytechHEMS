@@ -197,9 +197,9 @@ _GLOBAL_CTRL_ITEMS_REST = [
 ]
 
 
-def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
-    suf = 'a' if output_unit == 'ampere' else 'w'
-    unit = 'A' if output_unit == 'ampere' else 'W'
+def _ctrl_items_controllable(p: str) -> list:
+    suf = 'w'
+    unit = 'W'
     items = [
         _control_item(f"input_boolean.ems_{p}_freigabe", "Freigabe", "freigabe", "user_control"),
         _control_item(
@@ -208,8 +208,7 @@ def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
         ),
         _control_item(f"input_select.ems_{p}_modus", "Modus", "modus", "user_control",
                       options=Device.DEVICE_MODES),
-        # Zwang (D-053): Leistung bewusst immer in Watt, auch im Ampere-Modus
-        # – wie reserve_w. Beide Helfer sind optional.
+        # Zwang (D-053): beide Helfer sind optional.
         _control_item(f"input_boolean.ems_{p}_force", "Zwang", "force", "user_control"),
         _control_item(
             f"input_number.ems_{p}_force_leistung_w", "Zwangsleistung", "force_leistung_w",
@@ -259,11 +258,6 @@ def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
             planning_relevant=False,
         ),
     ]
-    if output_unit == 'ampere':
-        items.append(_control_item(
-            f"input_number.ems_{p}_min_umschaltzeit_s", "Phasenwechsel-Mindestzeit",
-            "min_umschaltzeit_s", "control_tuning", unit="s", planning_relevant=False,
-        ))
     return items
 
 
@@ -510,25 +504,17 @@ def _build_device_controls_schema(
             "control_policy": "pv_surplus_only",
         }
         if cls == "controllable":
-            output_unit = cfg["output_unit"]
-            suffix = "a" if output_unit == "ampere" else "w"
-            allowed_phases = [int(value) for value in cfg["phases"].split(",")]
-            # Additiv ergaenzt (D-046): der Phasenhelfer existiert genau dann,
-            # wenn das Geraet ihn auch beschreibt - siehe write_targets().
-            phase_entity = (f"input_number.ems_{prefix}_anzahl_phase"
-                            if output_unit == "ampere" and len(allowed_phases) > 1 else "")
+            # Seit D-074 nur Watt: output_unit, phase_entity, allowed_phases und
+            # voltage_entities bleiben als feste Werte im Schema (Vertrag HEMS–EP).
             base.update({
-                "output_unit": output_unit,
+                "output_unit": "watt",
                 "charging_backend": cfg["charging_backend"],
                 "actual_power_entity": cfg["actual_power_entity"],
-                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_{suffix}",
-                "phase_entity": phase_entity,
-                "allowed_phases": allowed_phases,
-                "voltage_entities": [
-                    value for key in ("voltage_l1_entity", "voltage_l2_entity", "voltage_l3_entity")
-                    if (value := cfg[key])
-                ],
-                "items": _ctrl_items_controllable(prefix, output_unit),
+                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_w",
+                "phase_entity": "",
+                "allowed_phases": [],
+                "voltage_entities": [],
+                "items": _ctrl_items_controllable(prefix),
             })
             schema.append(base)
         elif cls == "wallbox":

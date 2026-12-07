@@ -22,20 +22,6 @@ def make_watt(prio=1, min_w=0.0, max_w=3000.0, geschuetzt=0.0):
     return d
 
 
-def make_ampere(allowed_phases):
-    d = ControllableDevice(
-        id="wallbox",
-        allowed_modes=["auto"],
-        entity_actual_w="sensor.wb_ist",
-        entity_anforderung_w="input_number.ems_wallbox_anforderung_leistung_a",
-        output_unit="ampere",
-        allowed_phases=allowed_phases,
-    )
-    d.eligible = True
-    d._voltage_l1 = d._voltage_l2 = d._voltage_l3 = 230.0
-    return d
-
-
 # ---- Pool-Rückrechnung / Entlastung ----
 
 def test_current_w_capped_at_anforderung():
@@ -155,19 +141,6 @@ def test_allocation_uses_min_technisch_not_geschuetzte(min_w, geschuetzt, pool, 
     remaining = d.allocate_minimum(pool)
     d.allocate_surplus(remaining)
     assert d.alloc_w == expected_alloc
-
-
-def test_status_dict_ampere_exposes_schutz_a():
-    # Ampere-Geräte geben schutz_a (= schutz_w / (Phasen×Spannung)) im Status aus, damit
-    # Ampere-Konsumenten (Energy Pilot) den Schutz einheitengleich vergleichen können.
-    d = make_ampere(allowed_phases=[1])
-    d._raw_geschuetzt = 6.0   # 6 A Mindestleistung (nativ)
-    d._raw_max = 16.0         # 16 A -> max_technisch_w = 3680 W, damit die Deckelung nicht greift
-    d._apply_raw_to_watt()    # eff = 230 V (1-phasig) -> geschuetzt_w = 1380 W, schutz_w = 1380 W
-    status = d.to_status_dict()
-    assert status["output_unit"] == "ampere"
-    assert status["schutz_w"] == 1380.0
-    assert status["schutz_a"] == 6.0   # 1380 / 230
 
 
 def test_schutz_w_combines_geschuetzt_reserve_puffer_and_caps_at_max():
@@ -298,33 +271,6 @@ def test_stopp_auf_null_ignoriert_totband():
 
 # ---- Phasenwahl (A3) ----
 
-def test_phase_initial_start_picks_highest_that_fits():
-    d = make_ampere(allowed_phases=[1, 3])
-    d._raw_min = 6.0                    # 6 A Minimum
-    d._anforderung_current_w = 0.0      # Ladestart
-    d._current_phases = 1
-    # Pool 5000 W: 3-phasig floor(5000/690)=7 >= 6 → 3 Phasen
-    d.select_phases(5000.0, now_ts=1000.0)
-    assert d._current_phases == 3
-
-
-def test_phase_initial_start_falls_back_to_one_phase_on_low_surplus():
-    d = make_ampere(allowed_phases=[1, 3])
-    d._raw_min = 6.0
-    d._anforderung_current_w = 0.0      # Ladestart
-    d._current_phases = 1
-    # Pool 2000 W: 3-phasig floor(2000/690)=2 < 6 → 1-phasig floor(2000/230)=8 >= 6
-    d.select_phases(2000.0, now_ts=1000.0)
-    assert d._current_phases == 1
-
-
-def test_phase_single_phase_config_never_switches():
-    d = make_ampere(allowed_phases=[1])
-    d._raw_min = 6.0
-    d._anforderung_current_w = 0.0
-    d.select_phases(10000.0, now_ts=1000.0)
-    assert d._current_phases == 1
-
 
 # ---- Charakterisierung: Fallback-Verhalten vor dem Umbau ----
 
@@ -373,19 +319,6 @@ def test_unavailable_zahlenhelfer_verwendet_denselben_ersatzwert_wie_fehlend():
         "input_number.ems_heizstab_max_anderung_pro_schritt_w": "unavailable",
     }), 10_000.0, 0.0)
     assert d.max_anderung_pro_schritt_w == 1000.0
-
-
-def test_spannungssensor_ausserhalb_der_plausibilitaet_faellt_auf_230v():
-    d = ControllableDevice(
-        id="wallbox",
-        allowed_modes=["manuell"],
-        entity_actual_w="sensor.wb_ist",
-        entity_anforderung_w="input_number.ems_wallbox_anforderung_leistung_a",
-        output_unit="ampere",
-        voltage_l1_entity="sensor.spannung_l1",
-    )
-    d.update_from_ha(make_states({"sensor.spannung_l1": "412"}), 10_000.0, 0.0)
-    assert d._voltage_l1 == 230.0
 
 
 # ---- Add-on-Fallbacks: HA gewinnt, sonst der konfigurierte Wert ----
@@ -506,48 +439,6 @@ def test_negativer_ha_wert_ist_ungueltig_und_faellt_zurueck():
         "input_number.ems_heizstab_min_technisch_w"]["state"] == "invalid"
 
 
-def test_ampere_fallback_wird_nach_watt_umgerechnet():
-    """Der Add-on-Wert liegt in der nativen Einheit – umgerechnet wird erst danach."""
-    d = ControllableDevice(
-        id="wallbox",
-        allowed_modes=["manuell"],
-        entity_actual_w="sensor.wb_ist",
-        entity_anforderung_w="input_number.ems_wallbox_anforderung_leistung_a",
-        output_unit="ampere",
-        allowed_phases=[3],
-        technical_minimum=6.0,
-        technical_maximum=16.0,
-        increase_delay_s=0.0,
-        decrease_delay_s=0.0,
-        maximum_step_change=2.0,
-        minimum_step_change=1.0,
-    )
-    read(d, make_states({"sensor.wb_ist": "0"}))
-    assert d.min_technisch_w == pytest.approx(6 * 3 * 230)
-    assert d.max_technisch_w == pytest.approx(16 * 3 * 230)
-    assert d.max_anderung_pro_schritt_w == pytest.approx(2 * 3 * 230)
-    assert d.deadband_w == pytest.approx(1 * 3 * 230)
-
-
-def test_phasenwechselsperre_gueltige_null_gewinnt_gegen_den_addon_wert():
-    """Vorher verwarf `ha_delay if ha_delay > 0` eine ausdrückliche 0."""
-    d = ControllableDevice(
-        id="wallbox",
-        allowed_modes=["manuell"],
-        entity_actual_w="sensor.wb_ist",
-        entity_anforderung_w="input_number.ems_wallbox_anforderung_leistung_a",
-        entity_prefix="wallbox",
-        output_unit="ampere",
-        allowed_phases=[1, 3],
-        phase_switch_delay_s=300.0,
-    )
-    read(d, make_states({"input_number.ems_wallbox_min_umschaltzeit_s": "0"}))
-    assert d.phase_switch_delay_s == 0.0
-
-    read(d, make_states({}))
-    assert d.phase_switch_delay_s == 300.0
-
-
 # ---- Zwang (D-053) ----
 
 def _zwang(d, wunsch_w):
@@ -612,31 +503,6 @@ def test_write_ops_bei_zwang_ohne_totband_aber_nicht_bei_delta_null():
     d._anforderung_current_w = 2000.0
     d.calculate_ramp()
     assert d.get_write_ops() == []
-
-
-def test_select_phases_nutzt_zwangsleistung_statt_pool():
-    d = _zwang(make_ampere([1, 3]), 3680.0)
-    d.eligible = False                        # Zwang wirkt auch ohne Freigabe
-    d._raw_min, d._raw_max = 6.0, 16.0
-    d._current_phases = d._ha_phases = 3
-    d._anforderung_current_w = 0.0
-    d.select_phases(0.0, now_ts=1000.0)       # Pool 0 – zählt unter Zwang nicht
-    assert d._current_phases == 1
-
-
-def test_force_leistung_w_ist_auch_im_ampere_modus_watt():
-    """Der Helfer heißt immer `_force_leistung_w` – wie reserve_w."""
-    d = make_ampere([1, 3])
-    d._runtime_active = True
-    d._freigabe_technisch = True
-    d.min_technisch_w, d.max_technisch_w = 1380.0, 3680.0
-    d.resolve_force(make_states({
-        "input_boolean.ems_wallbox_force": "on",
-        "input_number.ems_wallbox_force_leistung_w": "3000",
-    }))
-    assert d.force_active is True
-    assert d._force_w == 3000.0
-    assert d.entity_diagnostics["input_number.ems_wallbox_force_leistung_w"]["role"] == "force_power_w"
 
 
 def test_calculate_ramp_bei_zwang_ende_ohne_rampe():

@@ -96,6 +96,14 @@ def test_ampere_wallbox_bleibt_controllable():
     assert normalize_options({'devices': [ampere]})['devices'][0]['class'] == 'controllable'
 
 
+def test_ampere_geraet_ist_ungueltig_d074():
+    ampere = {'name': 'wallbox_1', 'class': 'controllable', 'allowed_modes': 'manuell',
+              'output_unit': 'ampere', 'actual_power_entity': 'sensor.wb', **CTRL_FALLBACKS}
+    result = validate_options({'devices': [ampere]})
+    assert [issue.name for issue in result.inactive_devices] == ['wallbox_1']
+    assert 'Ampere-Modus entfällt' in result.field_errors['devices[0].output_unit']
+
+
 def test_wallbox_braucht_anbindung():
     result = validate_options({'devices': [wb_config(backend='')]})
     assert 'devices[0].charging_backend' in result.field_errors

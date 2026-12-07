@@ -15,80 +15,34 @@ interface PropsMitSupported extends Props {
   supported: ConfigSupported
 }
 
-const PHASEN_LABEL: Record<string, string> = {
-  '1': 'nur einphasig',
-  '3': 'nur dreiphasig',
-  '1,3': 'automatisch umschalten',
-}
-
-const EINHEIT_LABEL: Record<string, string> = {
-  watt: 'Watt (schreibt Watt)',
-  ampere: 'Ampere (veraltet, entfällt – Wallboxen als Klasse „Wallbox“ anlegen)',
-}
-
 const VORZEICHEN_LABEL: Record<string, string> = {
   positiv_laden: 'positiv = laden',
   positiv_entladen: 'positiv = entladen',
 }
 
-export function DeviceFieldsControllable({ device, patch, entities, supported, error }: PropsMitSupported) {
-  const ampere = device.output_unit === 'ampere'
-  const einheit = ampere ? 'A' : 'W'
-  const mehrphasig = ampere && device.phases === '1,3'
-
+export function DeviceFieldsControllable({ device, patch, entities, error }: PropsMitSupported) {
   return (
     <>
+      {device.output_unit === 'ampere' ? (
+        <div className="alert">
+          Der Ampere-Modus entfällt. Dieses Gerät wird nicht mehr geregelt – bitte löschen und
+          als regelbares Gerät in Watt oder als Wallbox neu anlegen.
+        </div>
+      ) : null}
       <section className="card section-card">
-        <div className="card-head"><h2>Messwerte und Ausgabe</h2></div>
+        <div className="card-head"><h2>Messwerte</h2></div>
         <div className="card-body form-grid">
           <EntityField
             label="Ist-Leistungssensor" required wide
             value={device.actual_power_entity ?? ''} entities={entities} domains={['sensor']}
             error={error('actual_power_entity')}
-            hint="Leistungsaufnahme in Watt. Wird nur gelesen."
+            hint="Leistungsaufnahme in Watt. Wird nur gelesen. Wallboxen legen Sie als Klasse „Wallbox“ an."
             onChange={(value) => patch({ actual_power_entity: value })}
           />
-          <SelectField
-            label="Ausgabeeinheit"
-            value={device.output_unit ?? 'watt'} options={supported.output_units}
-            labels={EINHEIT_LABEL} error={error('output_unit')}
-            hint="Watt-Wallboxen mit Rückmeldung legen Sie als Klasse „Wallbox“ an."
-            onChange={(value) => patch({ output_unit: value as 'watt' | 'ampere' })}
-          />
-          {ampere ? (
-            <SelectField
-              label="Phasen"
-              value={device.phases ?? '1'} options={supported.phases}
-              labels={PHASEN_LABEL} error={error('phases')}
-              onChange={(value) => patch({ phases: value })}
-            />
-          ) : null}
-          {mehrphasig ? (
-            <NumberField
-              label="Sperrzeit zwischen Phasenwechseln" unit="s" min={0} step={1}
-              value={device.phase_switch_delay_s} error={error('phase_switch_delay_s')}
-              hint="Fallback für min_umschaltzeit_s. Ein gültiger HA-Wert hat Vorrang – auch die 0."
-              onChange={(value) => patch({ phase_switch_delay_s: value })}
-            />
-          ) : null}
-          {ampere ? (
-            <>
-              <EntityField label="Spannung L1" value={device.voltage_l1_entity ?? ''}
-                           entities={entities} domains={['sensor']} error={error('voltage_l1_entity')}
-                           hint="Optional. Fehlt oder unplausibel: 230 V."
-                           onChange={(value) => patch({ voltage_l1_entity: value })} />
-              <EntityField label="Spannung L2" value={device.voltage_l2_entity ?? ''}
-                           entities={entities} domains={['sensor']} error={error('voltage_l2_entity')}
-                           onChange={(value) => patch({ voltage_l2_entity: value })} />
-              <EntityField label="Spannung L3" value={device.voltage_l3_entity ?? ''}
-                           entities={entities} domains={['sensor']} error={error('voltage_l3_entity')}
-                           onChange={(value) => patch({ voltage_l3_entity: value })} />
-            </>
-          ) : null}
         </div>
       </section>
 
-      <GrenzenUndRampe device={device} patch={patch} error={error} einheit={einheit} />
+      <GrenzenUndRampe device={device} patch={patch} error={error} einheit="W" />
     </>
   )
 }

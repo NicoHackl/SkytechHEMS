@@ -5,12 +5,12 @@ EVMS, Watt-Umsetzung im Provider und Hardwareabnahme stehen aus.**
 
 Ein Ladeziel ist seit 06.12.2026 ein Gerät der [Klasse `wallbox`](wallbox.md) mit einer
 expliziten `charging_backend`. Ein bisheriger Eintrag `class: controllable` mit `output_unit: watt`
-und `charging_backend` wird beim Laden als `wallbox` gelesen. Ampere-Geräte bleiben unverändert.
+und `charging_backend` wird beim Laden als `wallbox` gelesen. Ampere-Geräte gibt es seit D-074 nicht mehr.
 
 | Auswahl im Formular | Konfiguration | Gegenstelle |
 |---|---|---|
 | Über EVMS | `evms` | Fahrzeugzuordnung über EVMS, Laufzeit noch Entwurf |
-| Direkt über Wallbox-Provider | `wallbox_provider` | Physischer Ladepunkt; Provider bisher nur Ampere |
+| Direkt über Wallbox-Provider | `wallbox_provider` | Physischer Ladepunkt; Provider-Befehlsweg `hems_watt` |
 | Eigene HA-Automation | `automation` | Vom Betreiber implementierter Empfänger |
 
 Das Formular steht unter **Konfiguration → Geräte → Geräteklasse „Wallbox (Ladepunkt in
@@ -94,21 +94,17 @@ beschreiben die Reservierung und den zurückgestellten Modus „Optimiert“.
 4. Abnahmefälle prüfen: 13 kW Überschuss bei 11 kW Schnelllade-Soll und 7 kW
    Ist lassen 2 kW für andere Verbraucher. Ein Maximum unter der Startschwelle
    ergibt 0 W. Ohne EVMS funktionieren die vorgesehenen direkten Wege mit den
-   Ladepunktwerten. Vor der Migration den bisherigen Ampere-Betrieb separat prüfen.
+   Ladepunktwerten.
 
 [Gemeinsamer V1-Plan](https://github.com/NicoHackl/Skytech-EVMS/blob/agent/main/docs/umsetzungsplan.md)
 
 ## Wallbox ohne EVMS steuern
 
-- **Direkt in Ampere (Bestandsbetrieb).** Ein regelbares Gerät mit
-  `output_unit: ampere` ohne Watt-Anbindung einrichten und das HEMS-Präfix im
-  Provider hinterlegen. Der Provider liest Ladestrom und bei automatischem
-  Phasenbetrieb auch die Phasenvorgabe. Beide Softwareseiten sind implementiert,
-  die Hardwareabnahme steht aus.
-  [Konfigurationsbeispiel und Ampere-Vertrag 2.1](../../contract/contract_hems_wallbox_provider/contract_hems_wallbox_provider.md).
-- **Direkt in Watt (vorbereitet).** Bei „Direkt über Wallbox-Provider“ kommt die
-  Rückmeldung vom Provider. HEMS liefert sein bestätigtes Wattbudget unmittelbar
-  an diesen Empfänger. Die Watt-Umsetzung im Provider steht aus.
+- **Direkt in Watt.** Bei „Direkt über Wallbox-Provider“ kommt die Rückmeldung vom
+  Provider (Befehlsweg „SkytechHEMS in Watt“). HEMS liefert sein bestätigtes Wattbudget
+  unmittelbar an diesen Empfänger; Strom und Phasen wählt der Provider. Beide
+  Softwareseiten sind implementiert, die Hardwareabnahme steht aus. Den früheren
+  Ampere-Weg gibt es nicht mehr (D-074).
   [Direkter Watt-Vertrag](../../contract/contract_hems_wallbox_provider/watt_contract.md).
 - **Eigene HA-Automation.** Der Betreiber stellt den Empfänger und die technische
   Ansteuerung gemäß [Automationsvertrag](../../contract/contract_hems_automation/README.md).
@@ -131,8 +127,8 @@ Fahrzeugwechsel nicht aus, um die neue Ladung freizugeben.
 
 ## Migration und Grenzen
 
-Kein automatisches Umstellen von Ampere-Bestandsgeräten. Zunächst Empfänger implementieren
-und prüfen, Watt-Helfer anlegen, Leistungsgrenzen neu festlegen, konkurrierende Steuerung
+Kein automatisches Umstellen von Ampere-Bestandsgeräten: Sie werden als ungültig gemeldet und
+vom Betreiber gelöscht. Danach Watt-Helfer anlegen, Leistungsgrenzen neu festlegen, konkurrierende Steuerung
 entfernen und erst dann die neue Anbindung aktivieren. Ohne EVMS bleibt direkte
 Wallbox-Anbindung möglich; der geplante EVMS-Gastmodus gehört zum EVMS-Weg.
 
