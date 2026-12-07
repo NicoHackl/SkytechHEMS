@@ -356,6 +356,9 @@ Die Karte rechnet selbst. Alle Ergebnisse sind **Watt**, positiv bedeutet Verbra
 | `battery_split` | `battery` mit zwei Sensoren | `charge_power_entity` − `discharge_power_entity` |
 | `battery_signed` | `battery` mit einem Sensor | Zustand von `power_entity`, bei `power_sign: "positiv_entladen"` mit −1 multipliziert |
 
+`power_kind: ampere` ist seit 07.12.2026 veraltet und entfällt mit dem Ampere-Modus des HEMS
+(gemeinsam mit der Watt-Umsetzung im Wallbox-Provider). Die Karte behält die Auswertung bis dahin.
+
 **Phasenzahl bei `ampere`:** Zustand von `phases_entity` als ganze Zahl; ist er leer, `unknown`,
 `unavailable` oder kein gültiger Wert aus `{1, 3}`, gilt `phases_fallback`. Bei einer Phase wird
 nur `voltage_entities[0]` verwendet, bei drei Phasen alle drei.

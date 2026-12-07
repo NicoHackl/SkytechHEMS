@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Veraltet — 07.12.2026 (Ampere-Modus, D-074)
+
+- Der Ampere-Modus regelbarer Geräte (Ausgabeeinheit Ampere, Phasenwahl, Spannungssensoren) ist veraltet. Er entfällt zusammen mit der Watt-Umsetzung im Wallbox-Provider; Wallboxen dann nur noch als Klasse „Wallbox“. Bis dahin funktioniert er unverändert; das Formular kennzeichnet ihn.
+
 ### Hinzugefügt — 06.12.2026 (Geräteklasse Wallbox)
 
 - Neue Geräteklasse `wallbox` für Ladepunkte in Watt (D-073): Ladeplan „Überschuss“ oder „Schnell“, Profil „Ladepunkt“ oder „Fahrzeug“, Zugang, Mindestlaufzeit und Mindestauszeit. „Schnell“ reserviert die volle Ladeleistung vor allen anderen Verbrauchern; ein Speicher deckt sie nur mit `schnell_aus_speicher_decken` an der Wallbox und `uberschussverbraucher_versorgen` am Speicher. Planwechsel wirken im nächsten Zyklus ohne Rampe. Kein Zwang.

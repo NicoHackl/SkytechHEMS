@@ -8,6 +8,8 @@
 
 **Gültig ab:** Implementierung des ersten Providers `go-e Charger Gemini 11 kW`
 
+**Veraltet seit 07.12.2026 (Entscheidung des Users): Der Ampere-Weg entfällt zusammen mit der Watt-Umsetzung im Wallbox-Provider (EVMS-Plan P4). Wallboxen laufen dann nur noch über die HEMS-Klasse `wallbox` und das Watt-Ladeprotokoll.**
+
 ### Statuskennzeichnung
 
 | Kennzeichen | Bedeutung |

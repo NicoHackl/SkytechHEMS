@@ -211,6 +211,10 @@ EVMS läuft noch nicht; der bestehende Wallbox-Provider liefert noch nicht das n
 Rückmeldeformat und akzeptiert keine Wattbudgets. Aktivieren einer neuen Anbindung
 führt deshalb bis zur Gegenstellenumsetzung zu einer Sperre.
 
+**Ampere-Modus veraltet (D-074, 07.12.2026):** Ampere-Modus, Phasenwahl und Spannungssensoren
+funktionieren noch, entfallen aber zusammen mit der Watt-Umsetzung im Wallbox-Provider. Neue
+Wallboxen nur noch als Klasse `wallbox` anlegen.
+
 **Geräteklasse Wallbox (D-073), Stand 06.12.2026:** Regelkern, Fahrzeugwerte und Oberfläche
 sind implementiert, ebenso Zuteilungsrang und Wallbox-Energie für Data Insight (Vertrag 0.5).
 HEMS und Data Insight müssen gemeinsam aktualisiert werden: das HEMS verlangt genau Version 0.5.

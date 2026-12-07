@@ -206,6 +206,14 @@ Integrationstest gegen Data Insight, sobald dessen Seite 0.4 umsetzt.
 | Zuordnungswechsel während „Schnell“ | sofort 0 W, neues Budget erst nach frischer Rückmeldung |
 | Konfiguration `controllable + charging_backend` | wird als `wallbox` geladen; Ampere-`controllable` unverändert |
 
+## Folgeschritt: Ampere-Modus entfernen (D-074)
+
+Zusammen mit der Watt-Umsetzung im Wallbox-Provider (EVMS-Plan P4) in einem Arbeitspaket:
+HEMS ohne `output_unit`, Phasenwahl (`select_phases`), Spannungssensoren und `_a`-Helfer;
+Provider ohne Ampere-Brücke und Vertrag 2.1; Energy Pilot ohne `_a`-Felder; Powerflow Card ohne
+`power_kind: ampere`. Ein gespeichertes Ampere-Gerät wird danach als ungültig übersprungen; der
+Betreiber löscht `wallbox_1` selbst.
+
 ## Offene Punkte
 
 - Fahrzeugpriorität unter Energy Pilot: ersetzt derzeit den EP-Vorschlag; vom User am 06.12.2026 zurückgestellt (EVMS F-08).

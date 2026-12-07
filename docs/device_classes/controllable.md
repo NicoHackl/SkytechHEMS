@@ -4,6 +4,11 @@ Ein regelbares Gerät nimmt eine stufenlos vorgebbare Leistung auf, zum Beispiel
 eine Wallbox. Das HEMS liest die tatsächliche Leistung und schreibt einen Leistungssollwert. Es
 unterstützt eine Regelung in Watt sowie eine Regelung in Ampere mit einer oder drei Phasen.
 
+**Ampere-Modus veraltet (D-074, 07.12.2026):** Künftig ist `controllable` nur noch für
+Watt-Geräte wie den Heizstab gedacht; Wallboxen laufen über die [Klasse `wallbox`](wallbox.md).
+Ampere-Modus, Phasenwahl und Spannungssensoren entfallen zusammen mit der Watt-Umsetzung im
+Wallbox-Provider. Bis dahin funktionieren sie unverändert.
+
 Zusätzlich zu den hier beschriebenen Feldern und Entitäten gelten die
 [gemeinsamen Gerätefelder und HA-Helfer](global.md#gemeinsame-felder-in-devices).
 

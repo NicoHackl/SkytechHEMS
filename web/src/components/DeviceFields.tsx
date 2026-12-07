@@ -23,7 +23,7 @@ const PHASEN_LABEL: Record<string, string> = {
 
 const EINHEIT_LABEL: Record<string, string> = {
   watt: 'Watt (schreibt Watt)',
-  ampere: 'Ampere (schreibt ganze Ampere)',
+  ampere: 'Ampere (veraltet, entfällt – Wallboxen als Klasse „Wallbox“ anlegen)',
 }
 
 const VORZEICHEN_LABEL: Record<string, string> = {

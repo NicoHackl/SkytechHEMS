@@ -107,6 +107,10 @@ laufende Übernahme jeder HEMS-Konfigurationsänderung wird nicht zugesagt.
 | Geräte: `eligible`, `source`, `freigabe`, `technische_freigabe` | Wirksame Freigabesituation; `eligible` enthält mehr Gates als der EP-Freigabevorschlag. |
 | Geräte: `runtime_active`, `inactive_reasons`, `write_error`, `ep_proposal_status` | Geräte- und Vorschlagsdiagnose. |
 
+Die Ampere-Varianten (`_a`, `new_a`, `schutz_a`) sind seit 07.12.2026 veraltet: Sie entfallen,
+sobald das HEMS den Ampere-Modus mit der Watt-Umsetzung im Wallbox-Provider entfernt. Danach
+liefert das HEMS nur noch Wattwerte.
+
 `schutz_w` beziehungsweise `schutz_a` enthalten zusätzliche Reserven und sind deshalb kein
 Ersatz für den rohen Schutzsockel. EP ergänzt einen fehlenden Rohwert bei älteren HEMS-Ständen
 hilfsweise aus dem zugehörigen HA-Helfer; ein vorhandener HEMS-Statuswert hat Vorrang.
