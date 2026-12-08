@@ -3,7 +3,7 @@
 **Stand: 08.12.2026. Protokollversion: 1.**
 
 **Status:** HEMS implementiert und softwaregetestet; die Watt-Umsetzung im
-Wallbox-Provider ist implementiert und softwaregetestet (07.12.2026), EVMS ist Entwurf. Eigene Automationen müssen den Vertrag selbst
+Wallbox-Provider ist implementiert und softwaregetestet (07.12.2026), EVMS ebenso (08.12.2026, Add-on 0.2.0). Eigene Automationen müssen den Vertrag selbst
 implementieren. Kein Weg ist damit bereits an echter Wallbox abgenommen.
 
 Diese Datei liegt identisch bei den Verträgen HEMS–EVMS, HEMS–Wallbox-Provider

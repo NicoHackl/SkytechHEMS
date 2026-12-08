@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 08.12.2026 (EVMS implementiert)
+
+- Vertrag HEMS–EVMS 0.14 und Watt-Ladeprotokoll 1: Das EVMS ist in Software implementiert (Add-on 0.2.0); Wiederanlauf festgehalten. Im HEMS ändert sich nichts.
+
 ### Dokumentation — 08.12.2026 (Watt-Ladeprotokoll, Pflicht 4)
 
 - Watt-Ladeprotokoll 1: Empfänger mit eigenem Helfer übernehmen den Betrag aus dem Helfer; `ladeziele` bestätigt Weg und Zuordnung. Damit stoppt eine Wallbox nicht mehr kurz zwischen Helferschreiben und Commit. Im HEMS ändert sich nichts. Eigene Automationen nach diesem Protokoll dürfen ebenso verfahren.

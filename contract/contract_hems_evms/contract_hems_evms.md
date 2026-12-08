@@ -1,11 +1,11 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.13 — 06.12.2026.**
+**Version: 0.14 — 08.12.2026.**
 
 | Seite | Status |
 |---|---|
 | HEMS | Watt-Anbindung und Geräteklasse Wallbox (Ladepläne, Profilwahl, Fahrzeugwerte vom EVMS, Zusatzfelder in `ladeziele`) implementiert und softwaregetestet, noch nicht veröffentlicht. Oberfläche und Zuteilungsrang folgen. |
-| EVMS | Entwurf; Repository vorbereitet, keine Laufzeit |
+| EVMS | Implementiert und softwaregetestet gegen simulierten Provider und simuliertes HEMS (Add-on 0.2.0, 08.12.2026): Rückmeldung je Präfix mit Zuordnungsart und Fahrzeugwerten, Zulassung, RFID-Erkennung, Fahrzeugplatz-Helfer mit EVMS-Ersatzwerten, Wiederanlauf |
 | Gemeinsamer Betrieb | Nicht abgenommen; Hardware fehlt |
 
 Autoritatives Austauschformat: [Watt-Ladeprotokoll 1](charging_protocol.md).
@@ -197,6 +197,11 @@ kommen ohne EVMS aus. Pro Anschluss gilt genau ein Befehlsweg. Die technische
 Höchstleistung wird je Wallbox berücksichtigt. Eine gemeinsame Leistungsbegrenzung
 mehrerer Ladepunkte liegt außerhalb dieses Arbeitspakets.
 
-Offen sind unter anderem die Erkennung am konkreten Gerät, Scan-Zuordnungsfenster,
-Wiederanlauf und Abfahrtszeiten. Data Insight liegt außerhalb
+Wiederanlauf (08.12.2026): Nach einem EVMS-Neustart mit unveränderter Provider-Zuordnung und
+gestecktem Fahrzeug setzt EVMS den Vorgang mit derselben Fahrzeugzuordnung fort, meldet aber eine
+neue `zuordnung_id`; das Budget beginnt nach frischer Rückmeldung neu. Sonst endet der Vorgang
+zum letzten gesicherten Zeitpunkt.
+
+Offen sind unter anderem die Erkennung am konkreten Gerät, das Scan-Zuordnungsfenster an der
+Hardware und Abfahrtszeiten. Data Insight liegt außerhalb
 der Echtzeitfreigabe.
