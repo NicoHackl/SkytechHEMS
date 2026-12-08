@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 08.12.2026 (Watt-Ladeprotokoll, Pflicht 4)
+
+- Watt-Ladeprotokoll 1: Empfänger mit eigenem Helfer übernehmen den Betrag aus dem Helfer; `ladeziele` bestätigt Weg und Zuordnung. Damit stoppt eine Wallbox nicht mehr kurz zwischen Helferschreiben und Commit. Im HEMS ändert sich nichts. Eigene Automationen nach diesem Protokoll dürfen ebenso verfahren.
+
 ### Entfernt — 07.12.2026 (Ampere-Modus, D-074)
 
 - **Der Ampere-Modus regelbarer Geräte entfällt** samt Phasenwahl, Spannungssensoren, Phasenhelfer `anzahl_phase` und Freigabe-Auswertung des Wallbox-Providers für regelbare Geräte. Ein Gerät mit Ausgabeeinheit Ampere wird als ungültig gemeldet und nicht mehr geregelt: **bitte löschen** und Heizstäbe in Watt bzw. Wallboxen in der Klasse „Wallbox“ neu anlegen. Beim Löschen setzt das HEMS den alten Ampere-Helfer einmal auf 0.

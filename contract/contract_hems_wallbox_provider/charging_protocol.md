@@ -1,6 +1,6 @@
 # Watt-Ladeprotokoll 1 — HEMS und Ladeempfänger
 
-**Stand: 06.12.2026. Protokollversion: 1.**
+**Stand: 08.12.2026. Protokollversion: 1.**
 
 **Status:** HEMS implementiert und softwaregetestet; die Watt-Umsetzung im
 Wallbox-Provider ist implementiert und softwaregetestet (07.12.2026), EVMS ist Entwurf. Eigene Automationen müssen den Vertrag selbst
@@ -85,7 +85,8 @@ Zusätzlich veröffentlicht HEMS **nach** der Schreibcharge in `sensor.hems_schn
   `zuordnung_id`, `leistung_w`;
 - das bestehende Lebenszeichen `zyklus_zaehler` und `zyklus_intervall_s`.
 
-`leistung_w` bestätigt das Budget für genau diese Zuordnung. Bei Schreibfehler,
+`leistung_w` bestätigt das Budget für genau diese Zuordnung; für Empfänger mit eigenem
+Helfer zählt der Betrag im Helfer (Pflicht 4). Bei Schreibfehler,
 inaktivem Ziel oder Notabschaltung steht dort 0. Auch bei unverändertem Helferwert
 wird der Commit nach dem Zyklus veröffentlicht. Der bestehende State mit Speicherpräfixen
 und `vertrag_version: 2` bleiben aus Kompatibilitätsgründen unverändert; `ladeziele`
@@ -131,8 +132,11 @@ Werte für `grund`, geprüft in dieser Reihenfolge: `notabschaltung`,
 2. `anbindung` muss zum gewählten Weg passen; Version 1 muss unterstützt sein.
 3. HEMS-Lebenszeichen muss frisch sein. Erster restaurierter Stand ist kein Lebenszeichen.
    Standardfrist wie im bestehenden Provider: 3 × gültiges Zyklusintervall, sonst 90 s.
-4. Aktueller Helferwert und bestätigtes Budget müssen übereinstimmen und gültig sein.
-   Bei Zwischenständen kurz stoppen und den nächsten konsistenten Stand abwarten.
+4. Der Helferwert muss gültig sein; er ist das wirksame Budget. `ladeziele.<prefix>`
+   bestätigt Weg und Zuordnung (Pflichten 1 und 2), nicht den Betrag: Weicht
+   `leistung_w` kurz vom Helfer ab (HEMS schreibt erst den Helfer, dann den Commit),
+   gilt der Helfer, ohne Zwischenstopp (seit 08.12.2026, wie beim Battery-Provider).
+   Ein Weg ohne eigenen Helfer (EVMS) übernimmt `leistung_w` als Budget.
 5. Eigene Messung, Gerätefreigabe und technische Grenzen müssen gültig sein.
 
 Fehlt eine Voraussetzung ⇒ Stopp. Null in Helfer oder Commit gilt sofort. Alte positive
