@@ -1,6 +1,6 @@
 # Vertrag: SkytechHEMS ↔ Skytech EVMS
 
-**Version: 0.14 — 08.12.2026.**
+**Version: 0.15 — 08.12.2026.**
 
 | Seite | Status |
 |---|---|
@@ -68,6 +68,10 @@ Attribute. Auch EVMS ersetzt nie eine Freigabe.
 | `<prefix>_fahrzeug_name` | String oder null | Anzeigename des realen Fahrzeugs; null bei Gast oder ohne Fahrzeug |
 | `<prefix>_fahrzeug_ladeplan` | `ueberschuss`, `schnell` oder null | Wirksamer Ladeplan des Fahrzeugplatzes nach EVMS-Ersatz; null heißt ungültig |
 | `<prefix>_fahrzeug_prioritat` | Zahl oder null | Wirksame Priorität des Fahrzeugplatzes nach EVMS-Ersatz; null heißt ungültig |
+
+Ein erkanntes Fahrzeug ohne Fahrzeugplatz meldet EVMS als `gast` (seit 0.15): Es lädt mit dem
+Ladepunktprofil und nur mit der Ladepunktfreigabe, auch bei „Nur bekannte Fahrzeuge“; in der
+Ladehistorie steht der Vorgang beim Fahrzeug.
 
 Die Attribute gehören zum selben Schnappschuss wie `<prefix>_zuordnung_id`. Bei
 `zuordnung_art` `gast` oder `keine` sind die vier Fahrzeugattribute null, und HEMS

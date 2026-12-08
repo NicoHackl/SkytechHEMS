@@ -8,6 +8,10 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Dokumentation — 08.12.2026 (HEMS–EVMS 0.15)
+
+- Vertrag HEMS–EVMS 0.15: Ein erkanntes Fahrzeug ohne Fahrzeugplatz meldet das EVMS als Gast; es lädt mit dem Ladepunktprofil. Im HEMS ändert sich nichts.
+
 ### Dokumentation — 08.12.2026 (EVMS implementiert)
 
 - Vertrag HEMS–EVMS 0.14 und Watt-Ladeprotokoll 1: Das EVMS ist in Software implementiert (Add-on 0.2.0); Wiederanlauf festgehalten. Im HEMS ändert sich nichts.
