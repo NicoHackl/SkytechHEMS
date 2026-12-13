@@ -3,6 +3,7 @@
 ## Befehle
 
 ```bash
+bash scripts/check.sh              # venv, Linting und alle Tests nach der Tabelle in AGENTS.md
 pytest -q                          # alle Tests
 pytest -q tests/test_controller.py # gezielt eine Datei
 ruff check app tests               # Linting und Formatprüfung

@@ -95,12 +95,15 @@ Wenn `docs/` dieser Datei widerspricht, ist `docs/` falsch und wird korrigiert �
 
 | Zweck | Befehl |
 |---|---|
-| Abhängigkeiten installieren | `pip install -r requirements-dev.txt -r app/requirements.txt` und `cd web && npm install` |
-| Tests | `pytest -q` |
-| Linting / Formatierung | `ruff check app tests` |
-| Build | `cd web && npm run build` (schreibt das Bundle nach `app/static/`) |
+| Abhängigkeiten installieren | `python3.12 -m venv .venv && .venv/bin/pip install -q --only-binary=:all: -r requirements-dev.txt -r app/requirements.txt` |
+| Tests | `.venv/bin/pytest -q` |
+| Linting / Formatierung | `.venv/bin/ruff check app tests` |
+| Build | `cd web && npm install && npm run build` (schreibt das Bundle nach `app/static/`) |
 
-Vor jedem Commit müssen Tests und Linting fehlerfrei durchlaufen. Wurde an `web/` gearbeitet, wird
+Vor jedem Commit läuft `bash scripts/check.sh` fehlerfrei durch. Der Einstieg liest Installation,
+Linting und Tests aus dieser Tabelle; Skytech X prüft das Repo mit genau diesem Befehl. Python-Pakete
+landen ausschließlich in `.venv/`, nie systemweit; das Frontend (Build) gehört nicht zur
+Prüfung. Wurde an `web/` gearbeitet, wird
 zusätzlich gebaut und das erzeugte Bundle **mit** committet — es ist bewusst eingecheckt (D-035).
 
 ## Wo steht was
