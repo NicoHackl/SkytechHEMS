@@ -8,6 +8,13 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Geändert — 14.12.2026 (Vorlage angebunden, D-076)
+
+- Arbeitsbranch ist jetzt `dev/dev` statt `claude/main`. Die CI prüft jeden Push mit `scripts/check.sh` und dem Frontend-Build, übernimmt grüne Stände nach `dev/main` und öffnet den Freigabe-PR nach `main`. Bei Actions-Ausfall gibt es den lokalen Fallback `scripts/ci-fallback.sh`.
+- Das Projekt steht unter der MIT-Lizenz; die README nennt sie und verlinkt „Unterstützen“.
+- Die Projektregeln in `AGENTS.md` kommen aus der Vorlage (Basis und Profile `python`, `web`, `home-assistant`); die Sonderregeln des Repos stehen als Ergänzungen darunter.
+- Für Nutzer des Add-ons ändert sich nichts.
+
 ### Dokumentation — 08.12.2026 (HEMS–EVMS 0.15)
 
 - Vertrag HEMS–EVMS 0.15: Ein erkanntes Fahrzeug ohne Fahrzeugplatz meldet das EVMS als Gast; es lädt mit dem Ladepunktprofil. Im HEMS ändert sich nichts.
