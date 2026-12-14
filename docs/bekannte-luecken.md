@@ -22,6 +22,10 @@ Stand: 15.09.2026.
 | Thema | Doku sagt | Code macht | Folge für die Arbeit |
 |---|---|---|---|
 | Sprache der Bezeichner | Eiserne Regel 2 verlangt englische Namen | HA-Helfer und die davon abgeleiteten Statusfelder sind deutsch | Bewusst so, D-034. Neuer Code ist englisch; bestehende Felder werden erweitert, nie umbenannt |
+| Nutzertexte (seit D-076, 14.12.2026) | Eiserne Regeln 8, 9 und 12 aus der Vorlage verweisen auf `docs/nutzertexte.md` | Die Datei gibt es im Repo noch nicht | Bis ein eigener Auftrag sie anlegt, gelten Regel 9 und 12 aus `AGENTS.md` direkt; nicht auf die fehlende Datei verlinken, als gäbe es sie |
+| Seitenleiste (seit D-076, 14.12.2026) | Eiserne Regel 8 verlangt Einstellungen links unten und den Produktnamen oben und unten in der Seitenleiste | An der vorhandenen Oberfläche unter `web/` nicht überprüft | Vor Arbeiten an der Navigation abgleichen; Abweichungen in einem eigenen Auftrag beheben |
+| Lokaler CI-Fallback (seit D-076, 14.12.2026) | Der Fallback ersetzt bei Actions-Ausfall die CI | `scripts/ci-fallback.sh` ruft nur `scripts/check.sh` auf und prüft den Frontend-Build und den Drift von `app/static/` (Job `frontend`) nicht | Nach Änderungen an `web/` vorher `cd web && npm ci && npm run build` ausführen und `git status` prüfen (Projektergänzung zu Regel 15 in `AGENTS.md`) |
+| Vertragsordner (seit D-076, 14.12.2026) | Eiserne Regel 16 verlangt `contract/contract_<master-besitzer>_<gegenstelle>/` | Bestand heißt `contract/contract_<projektpaar>/` | Bewusst nicht umbenannt, die Kopien in den Gegenstellen müssen wortgleich bleiben (Projektergänzung zu Regel 16) |
 
 ## Stolpersteine
 
