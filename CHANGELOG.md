@@ -8,6 +8,107 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Geändert — 14.12.2026 (Vorlage angebunden, D-076)
+
+- Arbeitsbranch ist jetzt `dev/dev` statt `claude/main`. Die CI prüft jeden Push mit `scripts/check.sh` und dem Frontend-Build, übernimmt grüne Stände nach `dev/main` und öffnet den Freigabe-PR nach `main`. Bei Actions-Ausfall gibt es den lokalen Fallback `scripts/ci-fallback.sh`.
+- Das Projekt steht unter der MIT-Lizenz; die README nennt sie und verlinkt „Unterstützen“.
+- Die Projektregeln in `AGENTS.md` kommen aus der Vorlage (Basis und Profile `python`, `web`, `home-assistant`); die Sonderregeln des Repos stehen als Ergänzungen darunter.
+- Für Nutzer des Add-ons ändert sich nichts.
+
+### Dokumentation — 08.12.2026 (HEMS–EVMS 0.15)
+
+- Vertrag HEMS–EVMS 0.15: Ein erkanntes Fahrzeug ohne Fahrzeugplatz meldet das EVMS als Gast; es lädt mit dem Ladepunktprofil. Im HEMS ändert sich nichts.
+
+### Dokumentation — 08.12.2026 (EVMS implementiert)
+
+- Vertrag HEMS–EVMS 0.14 und Watt-Ladeprotokoll 1: Das EVMS ist in Software implementiert (Add-on 0.2.0); Wiederanlauf festgehalten. Im HEMS ändert sich nichts.
+
+### Dokumentation — 08.12.2026 (Watt-Ladeprotokoll, Pflicht 4)
+
+- Watt-Ladeprotokoll 1: Empfänger mit eigenem Helfer übernehmen den Betrag aus dem Helfer; `ladeziele` bestätigt Weg und Zuordnung. Damit stoppt eine Wallbox nicht mehr kurz zwischen Helferschreiben und Commit. Im HEMS ändert sich nichts. Eigene Automationen nach diesem Protokoll dürfen ebenso verfahren.
+
+### Entfernt — 07.12.2026 (Ampere-Modus, D-074)
+
+- **Der Ampere-Modus regelbarer Geräte entfällt** samt Phasenwahl, Spannungssensoren, Phasenhelfer `anzahl_phase` und Freigabe-Auswertung des Wallbox-Providers für regelbare Geräte. Ein Gerät mit Ausgabeeinheit Ampere wird als ungültig gemeldet und nicht mehr geregelt: **bitte löschen** und Heizstäbe in Watt bzw. Wallboxen in der Klasse „Wallbox“ neu anlegen. Beim Löschen setzt das HEMS den alten Ampere-Helfer einmal auf 0.
+- Statusfelder `output_unit`, `new_a`, `schutz_a`, `current_phases` und weitere Ampere-Felder entfallen; im Steuerschema und in den Kartendaten bleiben `output_unit` (immer `watt`), Phasen- und Spannungsfelder mit festen Werten. Verträge HEMS-Energy-Pilot 2.1, Flow-Card, HEMS-Wallbox-Provider 3.0, Watt-Vertrag 0.2. **Nur zusammen mit Wallbox-Provider, Energy Pilot und Powerflow Card aktualisieren.**
+
+### Dokumentation — 07.12.2026 (Watt-Empfänger im Provider)
+
+- Watt-Ladeprotokoll 1 und Watt-Vertrag: Der Wallbox-Provider setzt Wattbudgets jetzt um (Befehlsweg „SkytechHEMS in Watt“, Provider D-008), noch ohne Hardware-Abnahme. Für das HEMS ändert sich nichts.
+
+### Geändert — 07.12.2026 (Bereich „Energie“, D-075)
+
+- Neuer Bereich „Energie“ unter Einrichtung: Gesamtzähler des Hausverbrauchs, Netz- und PV-Zähler sowie je Gerät ein Energiezähler und der Schalter „Steckt im Gesamtzähler“. Die Zählerfelder ziehen aus „Dynamischer Strompreis › Quellen“ hierher.
+- **Die Grundlast rechnet jetzt mit Energie** statt Leistung, je 15 Minuten: Gesamtzähler minus Energie aller enthaltenen Geräte (Wallboxen über den Zählerstand der Laderückmeldung, Speicher über Lade- und Entladezähler). Nur echte Zähler zählen – fehlt einem enthaltenen Gerät der Zähler, gibt es keine Grundlast. **Nach dem Update Zähler eintragen**, sonst bleibt die Verbrauchsprognose ohne neue Daten.
+- Data Insight erfährt je Gerät, ob es im Gesamtzähler steckt; die Einstellung dazu in Data Insight entfällt. Vertrag HEMS-Data-Insight 0.6 – **nur gemeinsam mit Data Insight aktualisieren**.
+
+### Veraltet — 07.12.2026 (Ampere-Modus, D-074)
+
+- Der Ampere-Modus regelbarer Geräte (Ausgabeeinheit Ampere, Phasenwahl, Spannungssensoren) ist veraltet. Er entfällt zusammen mit der Watt-Umsetzung im Wallbox-Provider; Wallboxen dann nur noch als Klasse „Wallbox“. Bis dahin funktioniert er unverändert; das Formular kennzeichnet ihn.
+
+### Hinzugefügt — 06.12.2026 (Geräteklasse Wallbox)
+
+- Neue Geräteklasse `wallbox` für Ladepunkte in Watt (D-073): Ladeplan „Überschuss“ oder „Schnell“, Profil „Ladepunkt“ oder „Fahrzeug“, Zugang, Mindestlaufzeit und Mindestauszeit. „Schnell“ reserviert die volle Ladeleistung vor allen anderen Verbrauchern; ein Speicher deckt sie nur mit `schnell_aus_speicher_decken` an der Wallbox und `uberschussverbraucher_versorgen` am Speicher. Planwechsel wirken im nächsten Zyklus ohne Rampe. Kein Zwang.
+- Bisherige Watt-Ladeziele (`controllable` mit `charging_backend`) werden automatisch als `wallbox` gelesen und beim nächsten Speichern so geschrieben. Ampere-Wallboxen bleiben unverändert.
+- `sensor.hems_schnittstelle` → `ladeziele` enthält je Wallbox Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund für 0 W und die Herkunft der Werte. Beim Fahrzeugprofil übernimmt das HEMS Ladeplan und Priorität aus `sensor.evms_schnittstelle`.
+- Verträge: Watt-Ladeprotokoll 1 (Werteliste `grund`, Klasse `wallbox`), HEMS-EVMS 0.13 (Status), Powerflow Card (Klasse `wallbox`, additiv). Gemeinsam mit Skytech-EVMS, Skytech-HEMS-Wallbox-Provider und Skytech-Powerflow-Card.
+- Mindestlaufzeit und Mindestauszeit überstehen einen Neustart des Add-ons: der Startpunkt kommt wie beim Binärgerät aus `last_changed` in Home Assistant.
+- Oberfläche: Geräteklasse „Wallbox (Ladepunkt in Watt)“ im Geräteformular mit Anbindung, Zeitschutz, Grenzen und Rampe; die Wallbox-Anbindung im Formular für regelbare Geräte entfällt. Die Statusseite zeigt Wallboxen in einem eigenen Abschnitt mit Ladeplan, Profil, Zugang, Fahrzeug, Grund für 0 W und Restzeiten. Ladeplan, Profil und Zugang sind auf der Steuerungsseite einstellbar.
+- Zuteilungsrang je Gerät: das HEMS schreibt je Minute `hems.rang_<geraet>` (Rolle `rang:<geraet>`) nach Data Insight, mit „Schnell“ vorne.
+- Wallbox-Energie: liefert die Gegenstelle den Zählerstand `<prefix>_energie_wh` (neues optionales Feld im Watt-Ladeprotokoll), schreibt das HEMS je Minute die gemessene Energie `hems.energie_<geraet>` in Wh nach Data Insight. Nie geschätzt; Rücksprung, Neustart der Gegenstelle oder fehlender Stand ergeben eine Lücke. Data Insight rechnet daraus Herkunft und Kosten.
+- Vertrag HEMS-Data-Insight 0.5 implementiert; **HEMS und Data Insight nur gemeinsam aktualisieren**, das HEMS erwartet genau Version 0.5.
+- Mit einer Wallbox der Klasse `wallbox` entfällt die Grundlast für den dynamischen Strompreis (kein Istleistungssensor), mit Hinweis im Status.
+
+### Dokumentation — 06.12.2026 (Feldnamen Wallbox-Klasse)
+
+- Zusatzfelder in `ladeziele` (Profil, Zugang, Ladeplan, Priorität, wirksame Grenzen, Freigabe, Grund, Quelle je Feld) im Watt-Ladeprotokoll 1 festgelegt, additiv und optional. EVMS-Attribute (Zuordnungsart, Fahrzeugplatz, Fahrzeugname, Ladeplan, Priorität) im Vertrag HEMS-EVMS 0.13. Noch nicht implementiert.
+
+### Dokumentation — 06.12.2026 (Ampere-Umrechnung)
+
+- Wallbox-Klasse: Umrechnung Watt → Strom/Phasen und Istleistung liegt beim Wallbox-Provider (offener Punkt dort).
+
+### Dokumentation — 06.12.2026 (Wallbox-Klasse geplant)
+
+- Umsetzungsplan für die Geräteklasse `wallbox` (Ladepläne, Schnell-Reservierung, Mindestzeiten, Profil, Zuteilungsrang). HEMS-EVMS-Vertrag 0.12: Fahrzeugwerte über Protokollfelder, Regelmodus hat Vorrang, Speicherdeckung bei „Schnell“ mit `ems_<prefix>_schnell_aus_speicher_decken`, kein Zwang. Gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (Profil und Zugang)
+
+- HEMS-EVMS-Vertrag 0.11: Helfer `ems_<prefix>_profil` und `ems_<prefix>_zugang` am Ladepunkt; der wirksame Zugang wird in `sensor.hems_schnittstelle` veröffentlicht. Gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (technische Grenzen)
+
+- HEMS-EVMS-Vertrag 0.10: Die geplante Wallbox-Klasse nutzt technisches Minimum und Maximum wie der Heizstab, ergänzt um Fahrzeuggrenzen; fachliche Grenzen je Profil folgen optional später. Gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (Zuteilungsrang)
+
+- Vertrag HEMS-Data-Insight 0.4 (Entwurf): neue Minutenreihe `hems.rang_<geraet>` mit der tatsächlichen Zuteilungsreihenfolge für die Herkunftssicht der Ladeenergie. Noch nicht implementiert; gemeinsam mit Skytech-Data-Insight und Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (Gasterkennung)
+
+- HEMS-EVMS-Vertrag 0.9: Späte Erkennung eines Gasts erzeugt eine neue Zuordnungskennung; HEMS startet das Budget wie bei jedem Zuordnungswechsel neu. Gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (F-13)
+
+- Profilhelfer der geplanten Wallbox-Klasse festgelegt: Ladeplan, Priorität, Min/Max-Ladeleistung und Freigabe je Ladepunkt und Fahrzeugplatz. Ersatzwerte am Ladepunkt nach D-061, Fahrzeugwerte über `sensor.evms_schnittstelle`. HEMS-EVMS-Vertrag 0.8, gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026 (F-12)
+
+- Planwechsel der geplanten Wallbox-Klasse festgelegt: „Schnell“ springt ohne Rampe auf das wirksame Maximum, der Rückwechsel springt ohne Rampe und Mindestlaufzeit auf die Überschusszuteilung. HEMS-EVMS-Vertrag 0.7, gemeinsam mit Skytech-EVMS.
+
+### Dokumentation — 06.12.2026
+
+- V1-Ladepläne, Sollwertreservierung und offene Entscheidungen zum Planwechsel mit Abnahmefällen dokumentiert.
+
+### Dokumentation — 04.12.2026
+
+- Ausnahme von der Mindestauszeit beim Wechsel von „Überschuss“ auf „Schnell“ im V1-Plan festgelegt.
+- V1-Obergrenze aus technischen Grenzen und optionalem Wallbox- oder Fahrzeuglimit dokumentiert.
+- Startschwelle und ladepunktgebundene Mindestzeiten für die geplante Wallbox-Klasse festgelegt.
+
+### Dokumentation — 26.11.2026
+
+- Virtuellen Ladepunkt, geplante Wallbox-Klasse und Profilwahl beschrieben. Der Konfigurationsleitfaden erklärt die direkte Wallbox-Steuerung ohne EVMS.
+
 ### Hinzugefügt — 24.11.2026
 
 - Das HEMS-Panel bestätigt QR-Kopplungen von Skytech Energy TV auf dem in der Companion App ausgewählten Server.

@@ -42,12 +42,11 @@ ALL_DEVICES = [
         **CTRL_FALLBACKS,
     },
     {
-        "name": "wallbox_1", "label": "Wallbox", "class": "controllable",
-        "entity_prefix": "wallbox", "actual_power_entity": "sensor.wallbox_istleistung",
-        "output_unit": "ampere", "phases": "1,3",
-        "technical_minimum": 6, "technical_maximum": 16,
+        "name": "wallbox_1", "label": "Wallbox", "class": "wallbox",
+        "entity_prefix": "wallbox", "charging_backend": "wallbox_provider",
+        "technical_minimum": 1380, "technical_maximum": 11000,
         "increase_delay_s": 0, "decrease_delay_s": 0,
-        "maximum_step_change": 2, "minimum_step_change": 1,
+        "maximum_step_change": 1000, "minimum_step_change": 100,
         "allowed_modes": "manuell",
     },
     {
@@ -141,13 +140,13 @@ def test_konfigurationsnutzlast_enthaelt_alle_geraeteklassen():
     devices = _by_id(_config(**STANDARD))
     assert set(devices) == {"heizstab", "wallbox_1", "heizlufter_1", "acspeicher1"}
     assert [d["class"] for d in _config(**STANDARD)["devices"]] == [
-        "controllable", "controllable", "binary", "battery"]
+        "controllable", "wallbox", "binary", "battery"]
 
 
 def test_power_kind_wird_aus_geraeteklasse_und_einheit_abgeleitet():
     devices = _by_id(_config(**STANDARD))
     assert devices["heizstab"]["power_kind"] == "watt"
-    assert devices["wallbox_1"]["power_kind"] == "ampere"
+    assert devices["wallbox_1"]["power_kind"] == "watt"
     assert devices["heizlufter_1"]["power_kind"] == "binary_static"
     assert devices["acspeicher1"]["power_kind"] == "battery_split"
 
@@ -163,11 +162,11 @@ def test_steuerhelfer_stehen_ausgeschrieben_in_der_nutzlast():
     }
 
 
-def test_phasenhelfer_nur_bei_umschaltbarer_ampere_regelung():
+def test_keine_phasenhelfer_mehr_d074():
     devices = _by_id(_config(**STANDARD))
-    assert devices["wallbox_1"]["phases_entity"] == "input_number.ems_wallbox_anzahl_phase"
-    assert devices["wallbox_1"]["phases_fallback"] == 3
-    assert devices["heizstab"]["phases_entity"] == ""
+    for name in ("wallbox_1", "heizstab"):
+        assert devices[name]["phases_entity"] == ""
+        assert devices[name]["voltage_entities"] == ["", "", ""]
 
 
 def test_revision_bleibt_stabil_bei_unveraendertem_zustand():

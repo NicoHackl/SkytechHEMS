@@ -7,7 +7,7 @@ import { RestartOverlay } from '../components/ConfigActions'
 import { useConfigDraft } from '../components/ConfigDraft'
 import { HelferStatus } from '../components/HelferStatus'
 import { ModeChecks, SelectField, TextField } from '../components/ConfigFields'
-import { DeviceFieldsControllable, DeviceFieldsBinary, DeviceFieldsBattery }
+import { DeviceFieldsControllable, DeviceFieldsBinary, DeviceFieldsBattery, DeviceFieldsWallbox }
   from '../components/DeviceFields'
 import type {
   ConfigDevice, ConfigSupported, ControlGroup, DeviceClass, EntityDiagnostic,
@@ -17,9 +17,10 @@ import type {
    ist nur die Entwurfsposition — die fachliche Identität bleibt `name`. */
 
 const KLASSEN_LABEL: Record<DeviceClass, string> = {
-  controllable: 'Regelbar (Heizstab, Wallbox)',
+  controllable: 'Regelbar (Heizstab)',
   binary: 'Binär (AN/AUS)',
   battery: 'AC-Speicher',
+  wallbox: 'Wallbox (Ladepunkt in Watt)',
 }
 
 export function neuesGeraet(klasse: DeviceClass, supported: ConfigSupported): ConfigDevice {
@@ -31,13 +32,14 @@ export function neuesGeraet(klasse: DeviceClass, supported: ConfigSupported): Co
   if (klasse === 'controllable') {
     return {
       ...basis, ...defaults,
-      actual_power_entity: '', output_unit: 'watt', phases: '1',
-      phase_switch_delay_s: 300,
-      voltage_l1_entity: '', voltage_l2_entity: '', voltage_l3_entity: '',
+      actual_power_entity: '',
     }
   }
   if (klasse === 'binary') {
     return { ...basis, ...defaults, switch_entity: '' }
+  }
+  if (klasse === 'wallbox') {
+    return { ...basis, ...defaults, charging_backend: '' }
   }
   return {
     ...basis, ...defaults,
@@ -265,6 +267,8 @@ export function KonfigurationGeraet({ mode }: { mode: 'create' | 'edit' }) {
         {device.class === 'controllable' ? (
           <DeviceFieldsControllable device={device} patch={patch} entities={entities}
                                     supported={data.supported} error={fehler} />
+        ) : device.class === 'wallbox' ? (
+          <DeviceFieldsWallbox device={device} patch={patch} supported={data.supported} error={fehler} />
         ) : device.class === 'binary' ? (
           <DeviceFieldsBinary device={device} patch={patch} entities={entities} error={fehler} />
         ) : (

@@ -6,6 +6,7 @@ bestehen, damit interner Zustand (z. B. BinaryDevice._off_since_ts) zwischen
 Aufrufen erhalten bleibt, ohne HA-Helfer-Entitäten zu benötigen.
 """
 
+import collections
 import datetime
 import logging
 import time
@@ -31,6 +32,7 @@ from .state import (SOURCE_FORMULA, SOURCE_HA, SOURCE_INTERNAL, STATE_VALID, Res
                     safe_float)
 from .devices import Device, ControllableDevice, BinaryDevice, BatteryDevice
 from .charging import ChargingDevice
+from .wallbox import WallboxDevice
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +56,10 @@ HA_AC_SPEICHER_ENTLADE_ABSCHLAG_W = "input_number.ems_ac_speicher_entlade_abschl
 
 HARD_LOCKOUT_THRESHOLD_W = -50000.0
 
+# Energie je Minute aus dem Wallbox-Zähler (Vertrag HEMS–Data Insight 0.5).
+ENERGY_MAX_AGE_S = 120.0
+ENERGY_MAX_WH_PER_MIN = 1000.0
+
 
 # ---------------------------------------------------------------------------
 # Geräte-Registry – beim Start aus der Add-on-Konfiguration aufgebaut
@@ -75,9 +81,26 @@ def _build_devices(device_configs: List[dict]) -> List[Device]:
         label  = cfg["label"] or None
         modes  = parse_modes(cfg["allowed_modes"])
 
-        if cls == "controllable":
-            output_unit = cfg["output_unit"]
-            suffix      = "a" if output_unit == "ampere" else "w"
+        if cls == "wallbox":
+            devices.append(WallboxDevice(
+                id=name,
+                allowed_modes=modes,
+                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_w",
+                entity_prefix=prefix,
+                label=label,
+                technical_minimum=cfg["technical_minimum"],
+                technical_maximum=cfg["technical_maximum"],
+                increase_delay_s=cfg["increase_delay_s"],
+                decrease_delay_s=cfg["decrease_delay_s"],
+                maximum_step_change=cfg["maximum_step_change"],
+                minimum_step_change=cfg["minimum_step_change"],
+                charging_backend=cfg["charging_backend"],
+                feedback_timeout_s=cfg["charging_feedback_timeout_s"],
+                min_runtime_s=cfg["min_runtime_s"],
+                min_offtime_s=cfg["min_offtime_s"],
+            ))
+
+        elif cls == "controllable":
             device_type = ChargingDevice if cfg["charging_backend"] else ControllableDevice
             charging_options = ({
                 "charging_backend": cfg["charging_backend"],
@@ -87,15 +110,9 @@ def _build_devices(device_configs: List[dict]) -> List[Device]:
                 id=name,
                 allowed_modes=modes,
                 entity_actual_w=cfg["actual_power_entity"],
-                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_{suffix}",
+                entity_anforderung_w=f"input_number.ems_{prefix}_anforderung_leistung_w",
                 entity_prefix=prefix,
                 label=label,
-                output_unit=output_unit,
-                allowed_phases=[int(value) for value in cfg["phases"].split(",")],
-                voltage_l1_entity=cfg["voltage_l1_entity"] or None,
-                voltage_l2_entity=cfg["voltage_l2_entity"] or None,
-                voltage_l3_entity=cfg["voltage_l3_entity"] or None,
-                phase_switch_delay_s=cfg["phase_switch_delay_s"],
                 technical_minimum=cfg["technical_minimum"],
                 technical_maximum=cfg["technical_maximum"],
                 increase_delay_s=cfg["increase_delay_s"],
@@ -226,6 +243,12 @@ class EMSController:
         self._residual_formula_code = residual_formula_code or ""
         self._battery_residual_formula_variables = battery_residual_formula_variables or []
         self._battery_residual_formula_code = battery_residual_formula_code or ""
+        # Zuteilungsrang je Zyklus mit Zeitstempel (Vertrag HEMS–Data Insight 0.4).
+        # Kurz gepuffert, damit je Minute der Rang des letzten Zyklus VOR dem
+        # Minutenbeginn geschrieben werden kann.
+        self._rank_history: collections.deque = collections.deque(maxlen=400)
+        # Zählerstände der Wallboxen je Zyklus (Vertrag HEMS–Data Insight 0.5).
+        self._energy_history: collections.deque = collections.deque(maxlen=400)
         log.info("EMSController bereit – %d Geräte registriert, Überschuss-Sensor='%s', "
                  "Hausleistungsbilanz='%s', Speicher im Überschuss-Sensor=%s, "
                  "Mindestleistung=%s.",
@@ -258,17 +281,89 @@ class EMSController:
         """Bindet erfolgreich geschriebene Wattvorgaben an die aktuelle Zuordnung.
 
         Empfänger prüfen Helfer UND diesen Commit im HEMS-Schnittstellensensor.
-        Bei Notabschaltung oder Schreibfehler ist das Budget stets null.
+        Bei Notabschaltung oder Schreibfehler ist das Budget stets null. Geräte
+        der Klasse wallbox tragen zusätzlich die Felder aus dem Watt-Ladeprotokoll,
+        Abschnitt „Zusatzfelder der geplanten Wallbox-Klasse“.
         """
-        return {
-            d.entity_prefix: {
-                "anbindung": d.charging_backend,
-                "zuordnung_id": d.assignment_id,
-                "leistung_w": (d.new_w if active and d.runtime_active
-                               and d.id not in self._write_failures else 0.0),
-            }
-            for d in self._devices if isinstance(d, ChargingDevice)
-        }
+        values: Dict[str, dict] = {}
+        for d in self._devices:
+            if not isinstance(d, ChargingDevice):
+                continue
+            write_failed = d.id in self._write_failures
+            leistung_w = (d.new_w if active and d.runtime_active and not write_failed
+                          else 0.0)
+            entry = {"anbindung": d.charging_backend, "zuordnung_id": d.assignment_id,
+                     "leistung_w": leistung_w}
+            if isinstance(d, WallboxDevice):
+                entry.update(d.interface_fields(leistung_w, active, write_failed))
+            values[d.entity_prefix] = entry
+        return values
+
+    def allocation_ranks(self, now_ts: float) -> Dict[str, int]:
+        """Tatsächliche Bedienreihenfolge dieses Zyklus, Rang ab 1 je Geräte-ID.
+
+        Wallboxen auf „Schnell“ zuerst (untereinander nach Priorität und Liste),
+        danach alle übrigen nach Priorität und Geräteliste – wie Schritt 6 und 9.
+        Für Speicher gilt die Ladepriorität. Geräte ohne Zuteilung im Zyklus
+        (inaktiv, nicht freigegeben) erhalten keinen Rang.
+        """
+        ordered = sorted(self._devices, key=lambda d: d.priority)
+        fast = [d for d in ordered if isinstance(d, WallboxDevice) and d.fast_plan_active]
+        rest = [d for d in ordered if d not in fast and d.eligible and d.runtime_active]
+        ranks = {d.id: rank for rank, d in enumerate(fast + rest, start=1)}
+        self._rank_history.append((now_ts, ranks))
+        return ranks
+
+    def ranks_before(self, moment_ts: float) -> Optional[Dict[str, int]]:
+        """Rang des letzten Zyklus vor `moment_ts`; None, wenn keiner bekannt ist."""
+        found: Optional[Dict[str, int]] = None
+        for ts, ranks in self._rank_history:
+            if ts >= moment_ts:
+                break
+            found = ranks
+        return found
+
+    def record_energy_counters(self, now_ts: float) -> None:
+        """Merkt sich je Wallbox Prozesskennung und Zählerstand dieses Zyklus."""
+        self._energy_history.append((now_ts, {
+            d.id: (d.feedback_instance, d.energie_wh) for d in self._devices
+            if isinstance(d, WallboxDevice) and d.energie_wh is not None}))
+
+    def _counter_before(self, moment_ts: float):
+        found = None
+        for ts, counters in self._energy_history:
+            if ts >= moment_ts:
+                break
+            found = (ts, counters)
+        return found
+
+    def energy_between(self, start_ts: float, end_ts: float) -> Dict[str, float]:
+        """Gemessene Energie je Wallbox zwischen zwei Zeitpunkten in Wh (Vertrag 0.5).
+
+        Zählerstand des letzten Zyklus vor `end_ts` minus dem vor `start_ts`. Kein
+        Wert bei fehlendem oder über 120 s altem Stand, anderer Prozesskennung,
+        Rücksprung oder mehr als 1000 Wh je Minute.
+        """
+        before = self._counter_before(start_ts)
+        after = self._counter_before(end_ts)
+        if before is None or after is None:
+            return {}
+        if start_ts - before[0] > ENERGY_MAX_AGE_S or end_ts - after[0] > ENERGY_MAX_AGE_S:
+            return {}
+        limit_wh = ENERGY_MAX_WH_PER_MIN * max(end_ts - start_ts, 0.0) / 60.0
+        result: Dict[str, float] = {}
+        for device_id, (instance, end_wh) in after[1].items():
+            start = before[1].get(device_id)
+            if start is None or start[0] != instance:
+                continue
+            delta = end_wh - start[1]
+            if 0.0 <= delta <= limit_wh:
+                result[device_id] = round(delta, 3)
+        return result
+
+    def note_no_allocation(self, now_ts: float) -> None:
+        """Zyklus ohne Zuteilung (Notabschaltung): kein Gerät hat einen Rang."""
+        self._rank_history.append((now_ts, {}))
 
     def restore_battery_latches(self, latches: Dict[str, bool]) -> None:
         """Übernimmt gespeicherte Sperren. Unbekannte IDs (umbenannte oder
@@ -556,8 +651,19 @@ class EMSController:
                         "speicher_in_residual_enthalten, Summensensor doppelt gezählt, "
                         "Umschaltsperre zu lang.", netz_support_w, pool_w)
 
+        # ── 5b. Wallboxen auf „Schnell“ ─────────────────────────────────
+        # Sie reservieren ihren Sollwert (das wirksame Maximum) vor allen
+        # anderen Verbrauchern – untereinander nach Priorität und Geräteliste.
+        # Fehlendes liefert das Netz; der Rest steht den übrigen Geräten offen.
+        schnell_reserviert_w = 0.0
+        for device in sorted(self._devices, key=lambda d: d.priority):
+            if isinstance(device, WallboxDevice) and device.fast_plan_active:
+                schnell_reserviert_w -= device.reserve_fast(0.0)
+        verteil_pool_w = pool_w - schnell_reserviert_w
+        verteil_pool_w = verteil_pool_w if verteil_pool_w > 0 else 0.0
+
         # ── 6. Binärer Wunschzustand (Pool in Prioritätsreihenfolge verbraucht) ──
-        remaining_w = pool_w
+        remaining_w = verteil_pool_w
         for device in sorted(self._devices, key=lambda d: d.priority):
             remaining_w = device.consume_from_pool(remaining_w, global_einschaltreserve)
 
@@ -584,7 +690,7 @@ class EMSController:
         # bereits um sie reduziert. Ein zweiter Abzug wäre Doppelzählung.
         binary_total_w = sum(d.power_w for d in binary_devices
                              if d.final_on and not d.force_active)
-        remaining_w    = max(pool_w - binary_total_w, 0.0)
+        remaining_w    = max(verteil_pool_w - binary_total_w, 0.0)
         sorted_ctrl    = [d for d in sorted(self._devices, key=lambda d: d.priority)
                           if isinstance(d, ControllableDevice)]
 
@@ -597,14 +703,12 @@ class EMSController:
             # gegenüber Binärgeräten. Binärgeräte wurden oben bereits in
             # dieselbe Prioritätsfolge einbezogen.
             for device in sorted_ctrl:
-                device.select_phases(remaining_w, now_ts)
                 remaining_w = device.allocate_protected_minimum(remaining_w)
         else:
             # Bestandsverhalten: Die geschützte Mindestleistung wirkt nur bei
             # der Binärentscheidung; regelbare Geräte erhalten zunächst allein
             # ihr technisches Minimum.
             for device in sorted_ctrl:
-                device.select_phases(remaining_w, now_ts)
                 remaining_w = device.allocate_minimum(remaining_w)
 
         # Danach fließt jeder noch freie Watt nach Priorität bis zur jeweiligen
@@ -628,6 +732,9 @@ class EMSController:
         # Regelzeit und Schrittbegrenzung.
         for device in self._devices:
             device.calculate_ramp()
+
+        ranks = self.allocation_ranks(now_ts)
+        self.record_energy_counters(now_ts)
 
         # ── 12. Debug-Logging ───────────────────────────────────────────
         if debug_output:
@@ -662,6 +769,7 @@ class EMSController:
             "hems_last_gemessen_w":  hems_last_gemessen_w,
             "pool_roh_w":            pool_roh_w,
             "pool_w":                pool_w,
+            "schnell_reserviert_w":  schnell_reserviert_w,
             "entlade_basis_w":       entlade_basis_w,
             "hausdefizit_w":         hausdefizit_w,
             "speicher_deckbar_w":    speicher_deckbar_w,
@@ -681,6 +789,8 @@ class EMSController:
             # entity_diagnostics je Gerät.
             "global_entity_diagnostics": global_diagnostics,
             "timestamp":             now_dt,
+            # Zuteilungsrang je Gerät (Vertrag HEMS–Data Insight 0.4).
+            "zuteilungsrang":        ranks,
         }
 
         return {"status": status, "write_ops": write_ops}

@@ -19,6 +19,8 @@ Zusätzlich zu den hier beschriebenen Feldern und Entitäten gelten die
 | `off_delay_s` | ja | Formular `0` | Fallback für `abschaltverzogerung_s`; endlich und `>= 0` |
 | `on_delay_s` | nein | `0` | Fallback für `einschaltverzogerung_s`; endlich und `>= 0`. Fehlt es, gilt `0` (sofort einschalten) — das Gerät bleibt aktiv |
 | `power_actual_entity` | nein | – | Ist-Leistungssensor als reine Datenquelle für spätere Ausbaustufen; aktuell ohne Wirkung auf die Regelung |
+| `energy_entity` | nein | leer | Energiezähler in kWh oder Wh für die Grundlast (Bereich „Energie“, D-075) |
+| `energy_in_house` | nein | `true` | Steckt das Gerät im Gesamtzähler des Hausverbrauchs? |
 
 Fehlt `switch_entity` oder eines der fünf Fallbackfelder, wird der Geräteeintrag beim Start nicht
 instanziiert und erscheint mit seinem konkreten Feldfehler unter `inactive_devices` im Status.

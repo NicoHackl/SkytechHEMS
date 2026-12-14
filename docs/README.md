@@ -34,6 +34,7 @@ nicht stillschweigend schöngeschrieben.
 | [datenmodell.md](datenmodell.md) | HA-Helfer-Namenskonvention, Statusvertrag zum Energy Pilot |
 | [device_classes/global.md](device_classes/global.md) | Globale HA-Entitäten, Add-on-Optionen, gemeinsame Gerätefelder und Fallback-Regeln |
 | [device_classes/controllable.md](device_classes/controllable.md) | HA- und Add-on-Vertrag für stufenlos regelbare Geräte |
+| [device_classes/wallbox.md](device_classes/wallbox.md) | Geräteklasse Wallbox: Ladepläne, Profile, Zeitschutz, Schnittstellenfelder |
 | [device_classes/binary.md](device_classes/binary.md) | HA- und Add-on-Vertrag für binäre Geräte |
 | [device_classes/battery.md](device_classes/battery.md) | HA- und Add-on-Vertrag für AC-Speicher |
 | [api-referenz.md](api-referenz.md) | REST-Endpunkte des Add-ons und genutzte HA-Endpunkte |

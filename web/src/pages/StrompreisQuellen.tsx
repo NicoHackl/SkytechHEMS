@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { ConfigActions, RestartOverlay } from '../components/ConfigActions'
 import { useConfigDraft } from '../components/ConfigDraft'
 import { EntityField, NumberField, SelectField, TextField } from '../components/ConfigFields'
 import { INTERVAL_LABELS, TariffPage } from '../components/TariffShared'
 import type { ConfigDevice } from '../types'
 
-/* Quellen des dynamischen Strompreises (D-065): Preis, PV-Prognose, Zähler,
-   Grundlast und Wirkungsgrade der Speicher. Teil des gemeinsamen
+/* Quellen des dynamischen Strompreises (D-065): Preis, PV-Prognose und Wirkungsgrade
+   der Speicher. Zähler und Grundlast stehen im Bereich „Energie“ (D-075). Teil des gemeinsamen
    Konfigurationsentwurfs – wirkt nach „Speichern und neu starten“. */
 
 export function StrompreisQuellen() {
@@ -32,7 +33,7 @@ export function StrompreisQuellen() {
   })
 
   return (
-    <TariffPage subtitle="Quellen – Preis, Prognosen, Zähler und Speicher">
+    <TariffPage subtitle="Quellen – Preis, Prognosen und Speicher">
       {restarting ? <RestartOverlay /> : null}
 
       <section className="card">
@@ -115,93 +116,12 @@ export function StrompreisQuellen() {
               hint="Gemessene PV-Leistung in W – Vergleich mit der Prognose in Data Insight."
               onChange={(next) => patch({ pv_actual_entity: next })}
             />
-            <EntityField
-              label="Hausverbrauch (Leistung)"
-              value={draft.tariff_house_load_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.tariff_house_load_entity}
-              hint="Gesamter Hausverbrauch in W, z. B. sensor.e3dc_leistung_haus_modbus. Grundlage der Grundlast."
-              onChange={(next) => patch({ tariff_house_load_entity: next })}
-            />
           </div>
 
-          <div className="section-title">Netzanschluss und Energiezähler</div>
           <p className="hint-box">
-            Optional und nur zur Datenerhebung in Data Insight: echter Netzbezug, robuste Tagesenergien und
-            gemessene Wirkungsgrade. Leistung in W, Zähler in kWh oder Wh – passt die Einheit nicht, ordnet das
-            HEMS die Rolle nicht zu und zeigt unten einen Hinweis.
+            Hausverbrauch, Netz- und PV-Zähler sowie die Grundlast stehen jetzt im Bereich{' '}
+            <Link to="/energie">Energie</Link>.
           </p>
-          <div className="form-grid">
-            <EntityField
-              label="Netzanschluss (Leistung)"
-              value={draft.tariff_grid_power_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.tariff_grid_power_entity}
-              hint="In W, positiv = Bezug, z. B. sensor.e3dc_leistung_netz_modbus."
-              onChange={(next) => patch({ tariff_grid_power_entity: next })}
-            />
-            <EntityField
-              label="Netzbezug (Zähler)"
-              value={draft.tariff_grid_import_energy_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.tariff_grid_import_energy_entity}
-              hint="z. B. sensor.e3dc_energie_netz_bezug."
-              onChange={(next) => patch({ tariff_grid_import_energy_entity: next })}
-            />
-            <EntityField
-              label="Netzeinspeisung (Zähler)"
-              value={draft.tariff_grid_export_energy_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.tariff_grid_export_energy_entity}
-              hint="z. B. sensor.e3dc_energie_netz_einspeisung."
-              onChange={(next) => patch({ tariff_grid_export_energy_entity: next })}
-            />
-            <EntityField
-              label="PV-Ertrag (Zähler)"
-              value={draft.pv_actual_energy_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.pv_actual_energy_entity}
-              hint="z. B. sensor.e3dc_energie_ertrag_gesamt."
-              onChange={(next) => patch({ pv_actual_energy_entity: next })}
-            />
-            <EntityField
-              label="Hausverbrauch (Zähler)"
-              value={draft.tariff_house_load_energy_entity} entities={entities} domains={['sensor']}
-              error={fieldErrors.tariff_house_load_energy_entity}
-              hint="z. B. sensor.e3dc_energie_hausverbrauch_gesamt."
-              onChange={(next) => patch({ tariff_house_load_energy_entity: next })}
-            />
-          </div>
-          {batteries.map(({ device, index }) => (
-            <div className="form-grid" key={`meter-${device.name}`}>
-              <EntityField
-                label={`${device.label || device.name}: Laden (Zähler)`}
-                value={device.tariff_charge_energy_entity ?? ''} entities={entities} domains={['sensor']}
-                error={fieldErrors[`devices[${index}].tariff_charge_energy_entity`]}
-                onChange={(next) => setDeviceField(index, { tariff_charge_energy_entity: next })}
-              />
-              <EntityField
-                label={`${device.label || device.name}: Entladen (Zähler)`}
-                value={device.tariff_discharge_energy_entity ?? ''} entities={entities} domains={['sensor']}
-                error={fieldErrors[`devices[${index}].tariff_discharge_energy_entity`]}
-                onChange={(next) => setDeviceField(index, { tariff_discharge_energy_entity: next })}
-              />
-            </div>
-          ))}
-
-          <div className="section-title">Grundlast</div>
-          <p className="hint-box">
-            Grundlast = Hausverbrauch − Istleistung aller HEMS-Verbraucher − Leistung der Speicher, die im
-            Hausverbrauch-Sensor stecken (Laden erhöht ihn, Entladen senkt ihn). Das HEMS rechnet sie je
-            Minute aus den in Data Insight aufgezeichneten Werten.
-          </p>
-          {batteries.length === 0 ? <p className="muted">Keine Speicher konfiguriert.</p> : null}
-          {batteries.map(({ device, index }) => (
-            <label className="switch" key={device.name}>
-              <input
-                type="checkbox"
-                checked={device.tariff_in_house_load ?? false}
-                onChange={(event) => setDeviceField(index, { tariff_in_house_load: event.target.checked })}
-              />
-              <span className="track" />
-              <span className="switch-label">{device.label || device.name}: steckt im Hausverbrauch-Sensor</span>
-            </label>
-          ))}
 
           <div className="section-title">Wirkungsgrade der Speicher</div>
           <p className="hint-box">

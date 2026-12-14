@@ -158,9 +158,8 @@ Ein Zyklus (`EMSController.run_cycle()`), ausgelöst alle `interval_s` Sekunden:
    gleichzeitig positiv sein; die Richtungsauflösung eines Speichers schreibt trotzdem immer nur
    einen signierten Sollwert. Liefert die Hausleistungsbilanz keinen gültigen Zahlenwert, fahren
    alle AC-Speicher sicher auf `standby`; der Pool für übrige Verbraucher bleibt verfügbar.
-5. **Phasenauswahl** für regelbare Ampere-Geräte mit `phases="1,3"`: höchste Phasenzahl, für die
-   `floor(pool_w / (phases × U)) ≥ min_technisch_a` gilt, gebremst durch `phase_switch_delay_s`.
-   Unter Zwang tritt die Zwangsleistung an die Stelle von `pool_w`; die Umschaltsperre bleibt.
+5. **Phasenauswahl** entfällt seit D-074: regelbare Geräte arbeiten nur in Watt, Strom und
+   Phasen einer Wallbox wählt der Empfänger des Wattbudgets.
 6. **Defizit** aus `residual_bereinigt_w` ermitteln und prüfen, ob die regelbaren Geräte es
    allein abregeln können (`binary_immediate_off`). Bereinigt, nicht roh: sonst verschwindet das
    Defizit, sobald ein Speicher die Hauslast deckt, und die Verbraucher liefen faktisch aus der
@@ -200,7 +199,7 @@ Ein Zyklus (`EMSController.run_cycle()`), ausgelöst alle `interval_s` Sekunden:
     auch bei Netzbezug und beim Zurücknehmen einer Entladung (D-055). Ein Zwangs-Sollwert wird
     ohne Rampe, Schrittlimit und Totband sofort geschrieben und bei Defizit nicht abgeregelt; im
     Zyklus des Zwang-Endes springt der Sollwert ebenso ohne Rampe auf die Pool-Zuteilung.
-13. **Write-Ops** sammeln, bei `output_unit=ampere` von Watt in ganze Ampere abrunden und gegen die
+13. **Write-Ops** sammeln und gegen die
     HA-REST-API ausführen; optional das Post-Cycle-Skript auslösen. Jede Operation trägt ihr
     verursachendes Gerät; das Ergebnis geht an den Controller zurück.
 14. **Kartendaten veröffentlichen** (`app/flow_publisher.py`, nur bei `flow_publish: true`):

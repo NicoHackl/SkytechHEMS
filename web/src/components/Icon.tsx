@@ -41,6 +41,8 @@ const paths: Record<string, JSX.Element> = {
   /* Verzweigung — Flow Card, Leistungsfluss zwischen Knoten. */
   flow: <><circle cx="5" cy="12" r="2" /><circle cx="19" cy="5" r="2" /><circle cx="19" cy="19" r="2" /><path d="M7 12h4M11 12l6-6M11 12l6 6" /></>,
   /* Solarmodul — Produkt-Icon von Skytech HEMS im Sidebar-Fuß. */
+  /* Zähler — Bereich „Energie“. */
+  meter: <><circle cx="12" cy="13" r="8" /><path d="M12 13l4-4M8 5.5 12 2l4 3.5" /></>,
   solar: <><path d="M5 4h14l2 10H3L5 4Z" /><path d="M12 4v10M4 9h16M8.5 4l-1 10M15.5 4l1 10" /><path d="M12 14v7M8 21h8" /></>,
 }
 

@@ -1,12 +1,14 @@
 # Vertrag: SkytechHEMS ↔ Skytech HEMS Wallbox Provider
 
-**Version:** 2.1
+**Version:** 3.0
 
 **Status:** V1 in beiden Projekten implementiert; Hardware-Abnahme des Providers offen; einzelne Punkte sind je Abschnitt gekennzeichnet
 
 **Stand:** 20.10.2026 (2.1: Schnittstellen-Entität des Providers)
 
 **Gültig ab:** Implementierung des ersten Providers `go-e Charger Gemini 11 kW`
+
+**Entfallen seit 07.12.2026 (3.0, HEMS D-074, Provider D-009):** HEMS und Provider haben den Ampere-Weg entfernt. Ampere-Sollwerthelfer (`_anforderung_leistung_a`, `_anzahl_phase`), Phasenbetrieb, Validierung und Befehlsfolge dieses Vertrags gelten nicht mehr; Wallboxen laufen nur noch über die HEMS-Klasse `wallbox` und das [Watt-Ladeprotokoll 1](charging_protocol.md). Weiter gültig und vom Watt-Weg mitbenutzt sind die Abschnitte „HEMS-Lebenszeichen“, „Provider → HEMS: Messwerte“, „Provider → HEMS: `sensor.wallbox_provider_schnittstelle`“ und „Betriebsart HEMS und manuell“.
 
 ### Statuskennzeichnung
 

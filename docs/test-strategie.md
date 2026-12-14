@@ -3,6 +3,7 @@
 ## Befehle
 
 ```bash
+bash scripts/check.sh              # venv, Linting und alle Tests nach der Tabelle in AGENTS.md
 pytest -q                          # alle Tests
 pytest -q tests/test_controller.py # gezielt eine Datei
 ruff check app tests               # Linting und Formatprüfung
@@ -20,7 +21,7 @@ bei dieser Anzahl ist eine Unterordnerstruktur reine Bewegung ohne Orientierungs
 |---|---|
 | `test_state.py` | `StateProxy`, Resolve-Vertrag (`missing`/`unavailable`/`invalid`/`valid`, Quelle), `safe_float`, `parse_ts` |
 | `test_configuration.py` | Normalisierung, Validierung mit Feldpfaden, Modus-Listen, Eindeutigkeit, Revisions-Hash, Diff für die sichere Deaktivierung |
-| `test_controllable_device.py` | `ControllableDevice`: Rampe, Deadband, Ampere-Umrechnung, Phasenwahl |
+| `test_controllable_device.py` | `ControllableDevice`: Rampe, Deadband, Pool-Rückrechnung |
 | `test_binary_device.py` | `BinaryDevice`: Hysterese, Mindestlaufzeit, Mindestauszeit, Abschaltverzögerung |
 | `test_controller.py` | Prioritätskaskade, One-Change-Limit, Pool-Berechnung |
 | `test_run_cycle.py` | Vollständiger Zyklus gegen einen gefälschten HA-State — die Integrationsebene |
@@ -80,8 +81,7 @@ Für den Zwang (D-053) zusätzlich verpflichtend:
     Zwangslast wird vom Speicher gedeckt. Das Zwang-Ende schaltet im selben Zyklus sofort ohne
     Mindestlaufzeit, Abschaltverzögerung, Rampe und Totband; die Mindestauszeit ist für den
     ersten regulären Neustart ausgesetzt; ab dem Folgezyklus gilt der Zeitschutz wieder. Für
-    `force` und `force_leistung_w` gilt die volle Matrix aus Punkt 13, für Ampere-Geräte
-    zusätzlich Phasenwahl und Umschaltsperre unter Zwang.
+    `force` und `force_leistung_w` gilt die volle Matrix aus Punkt 13.
 
 Für die Notabschaltung (D-059) zusätzlich verpflichtend:
 
@@ -189,3 +189,9 @@ prüft").
 Watt-Ausgabe, fehlende/falsche/veraltete Rückmeldung, Erstkontakt, Zuordnungswechsel,
 Minimum/Maximum trotz Totband, gesperrter Zwang sowie Budgetbestätigung bei Schreibfehler
 und Notabschaltung. Reale RFID-, Phasen- und Zählerprüfungen folgen nach Hardwarelieferung.
+
+`tests/test_wallbox.py` prüft die Pflicht-Testfälle der Klasse `wallbox` (D-073): Migration,
+Sprung auf „Schnell“, Rückwechsel mit und ohne Startschwelle, Mindestauszeit und Start bei
+„Schnell“, Mindestlaufzeit, Reservierung des Sollwerts (13/11/7 kW), Speicherdeckung nur mit
+beiden Schaltern, Vorrang des Regelmodus, kein Zwang, gleiche Priorität, Zuordnungswechsel,
+Profile (ohne EVMS, Fahrzeug, ungültige Priorität, Gast) und die Zusatzfelder in `ladeziele`.

@@ -56,7 +56,6 @@ const EP_INTERFACE = 'sensor.energy_pilot_schnittstelle'
    `_entlade_prio` nicht als `_prio` erkannt wird. */
 const INTERFACE_FIELDS: { suffix: string; label: string; unit?: string }[] = [
   { suffix: 'geschutzte_mindestleistung_w', label: 'Geschützte Mindestleistung', unit: 'W' },
-  { suffix: 'geschutzte_mindestleistung_a', label: 'Geschützte Mindestleistung', unit: 'A' },
   { suffix: 'soc_ziel_prozent', label: 'SoC-Ziel', unit: '%' },
   { suffix: 'soc_min_prozent', label: 'SoC-Minimum', unit: '%' },
   { suffix: 'entlade_prio', label: 'Entladepriorität' },

@@ -104,7 +104,7 @@ Add-on-Neustart wieder eingefangen wird. Die übrigen Geräte regeln unveränder
 Zyklus gilt nicht als fehlgeschlagen.
 
 Die Ursache steht in `inactive_reasons` (`schreibziel_fehlt`, `schreibziel_nicht_verfuegbar`,
-`schreibziel_ungueltig`, `schreiben_fehlgeschlagen`, bei Ampere-Geräten zusätzlich
+`schreibziel_ungueltig`, `schreiben_fehlgeschlagen`, bei Ladezielen zusätzlich
 `istleistung_ungueltig`), die betroffene Entität in
 `entity_diagnostics`, die bereinigte Fehlermeldung in `write_error`.
 

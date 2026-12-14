@@ -10,6 +10,7 @@ import { KonfigurationGeraete } from './pages/KonfigurationGeraete'
 import { KonfigurationGeraet } from './pages/KonfigurationGeraet'
 import { SensorenUeberschuss } from './pages/SensorenUeberschuss'
 import { SensorenHausbilanz } from './pages/SensorenHausbilanz'
+import { Energie } from './pages/Energie'
 import { FlowCard } from './pages/FlowCard'
 import { Notabschaltung } from './pages/Notabschaltung'
 import { StrompreisUebersicht } from './pages/StrompreisUebersicht'
@@ -38,6 +39,7 @@ export function App() {
         <Route path="/energy-pilot/vorschlaege" element={<EnergyPilotVorschlaege />} />
         <Route path="/sensoren/ueberschuss" element={<SensorenUeberschuss />} />
         <Route path="/sensoren/hausbilanz" element={<SensorenHausbilanz />} />
+        <Route path="/energie" element={<Energie />} />
         <Route path="/flow-card" element={<FlowCard />} />
         <Route path="/notabschaltung" element={<Notabschaltung />} />
         <Route path="/dynamischer-strompreis" element={<Navigate to="/dynamischer-strompreis/uebersicht" replace />} />

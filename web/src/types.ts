@@ -61,20 +61,8 @@ export interface ControllableDevice extends DeviceBase, ForceStatus {
   schutz_w: number
   /** Roher Sockel, wie der Nutzer ihn gepflegt hat — nicht schutz_w. */
   geschuetzte_mindestleistung_w: number
-  output_unit: 'watt' | 'ampere'
-  /** Sperrgrund aus sensor.wallbox_provider_schnittstelle (D-070), sonst null. */
+  /** Sperrgrund eines Ladeziels, sonst null. */
   geraet_sperrgrund?: string | null
-  /* Nur bei output_unit === 'ampere' vorhanden: */
-  current_phases?: number
-  allowed_phases?: number[]
-  voltage_l1?: number
-  voltage_l2?: number
-  voltage_l3?: number
-  new_a?: number
-  schutz_a?: number
-  geschuetzte_mindestleistung_a?: number
-  /** Nur solange die Phasenwechsel-Sperre läuft. */
-  phase_lock_remaining_s?: number
 }
 
 export interface BinaryDevice extends DeviceBase, ForceStatus {
@@ -185,7 +173,31 @@ export interface LadestufenAbbruch {
   state: 'missing' | 'unavailable' | 'invalid'
 }
 
-export type Device = ControllableDevice | BinaryDevice | BatteryDevice
+/** Geräteklasse Wallbox (D-073): Watt-Ladepunkt mit Ladeplan und Profil.
+    Der Zwang entfällt; die Zwangsfelder stehen nur der Form halber auf false. */
+export interface WallboxDevice extends Omit<ControllableDevice, 'type'> {
+  type: 'wallbox'
+  profil: 'ladepunkt' | 'fahrzeug'
+  profil_gewaehlt: 'ladepunkt' | 'fahrzeug'
+  /** null bei Anbindungen ohne EVMS. */
+  zugang: 'nur_bekannte' | 'frei' | null
+  ladeplan: 'ueberschuss' | 'schnell'
+  /** Herkunft je Wert: helfer, hems, addon, intern oder evms. */
+  quelle: Record<string, string>
+  schnell_aus_speicher_decken: boolean
+  zuordnung_art: 'fahrzeug' | 'gast' | 'keine' | null
+  fahrzeugplatz: string | null
+  fahrzeug_name: string | null
+  mindestlaufzeit_s: number
+  mindestauszeit_s: number
+  /** null, solange der Schutz nicht läuft. */
+  mindestlaufzeit_rest_s: number | null
+  mindestauszeit_rest_s: number | null
+  /** Warum gerade 0 W gelten; null bei positivem Sollwert. */
+  grund: string | null
+}
+
+export type Device = ControllableDevice | BinaryDevice | BatteryDevice | WallboxDevice
 
 export interface CycleStatus {
   timestamp: string
@@ -367,7 +379,7 @@ export interface ControlGroup {
    sie sind Datenvertrag zur nativen Add-on-Seite.
    --------------------------------------------------------------------------- */
 
-export type DeviceClass = 'controllable' | 'binary' | 'battery'
+export type DeviceClass = 'controllable' | 'binary' | 'battery' | 'wallbox'
 
 /** Ein Geräteeintrag im Entwurf. Klassenspezifische Felder sind optional,
     weil eine Liste alle drei Klassen gemischt trägt — verpflichtend sind sie
@@ -382,15 +394,11 @@ export interface ConfigDevice {
 
   /* controllable */
   actual_power_entity?: string
+  /** Nur noch zum Erkennen alter Ampere-Geräte (D-074 entfallen). */
   output_unit?: 'watt' | 'ampere'
   charging_backend?: '' | 'evms' | 'wallbox_provider' | 'automation'
   charging_feedback_timeout_s?: number | null
-  phases?: string
-  phase_switch_delay_s?: number | null
-  voltage_l1_entity?: string
-  voltage_l2_entity?: string
-  voltage_l3_entity?: string
-  /** In der zu `output_unit` passenden Einheit, nicht in Watt. */
+  /** In Watt. */
   technical_minimum?: number | null
   technical_maximum?: number | null
   increase_delay_s?: number | null
@@ -398,9 +406,12 @@ export interface ConfigDevice {
   maximum_step_change?: number | null
   minimum_step_change?: number | null
 
-  /* binary */
+  /* binary (min_runtime_s/min_offtime_s auch wallbox) */
   switch_entity?: string
   power_actual_entity?: string
+  /* Bereich „Energie“ (D-075): controllable, binary (Zähler) und wallbox (Kennzeichen) */
+  energy_entity?: string
+  energy_in_house?: boolean
   power_w?: number | null
   on_reserve_w?: number | null
   min_runtime_s?: number | null
@@ -605,9 +616,7 @@ export interface ConfigSupported {
   special_modes: string[]
   device_classes: DeviceClass[]
   log_levels: string[]
-  output_units: string[]
   charging_backends: string[]
-  phases: string[]
   power_signs: string[]
   protected_minimum_scopes: string[]
   global_defaults: Record<string, string | number | boolean>

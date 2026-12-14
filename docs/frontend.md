@@ -155,6 +155,7 @@ dabei ausdrücklich nur die **Entwurfsposition** — die fachliche Identität bl
 | `/dynamischer-strompreis/quellen` | Vorausschau › Dynamischer Strompreis | Preis- und PV-Quellen, Zähler, Grundlast, Wirkungsgrade, Teil des Konfigurationsentwurfs |
 | `/sensoren/ueberschuss`, `/sensoren/hausbilanz` | Einrichtung | Formel-basierte Sensorwerte (D-045) |
 | `/flow-card` | Einrichtung | Anlagenwerte, Anzeigeoptionen und Navigationsziele der Power Flow Card (D-046, D-049) |
+| `/energie` | Einrichtung | Alle Energiezähler und je Gerät Zähler und Kennzeichen „im Gesamtzähler“ (D-075), Teil des Konfigurationsentwurfs |
 | `/notabschaltung` | Einrichtung | Auslösebedingung mit Live-Prüfung und Zielzustände der Notabschaltung (D-059). Quittiert wird auf `/` |
 | `/konfiguration/*` | Einrichtung | Globale Optionen und Geräteliste |
 
@@ -307,6 +308,7 @@ Drei Gerätetypen, drei Karten in `pages/Status.tsx`, unterschieden über das di
 | `controllable` | `ControllableCard` | `off` / `active` / `idle`; unter Zwang immer `active` |
 | `binary` | `BinaryCard` | `off` / `active` / `idle`; unter Zwang immer `active` |
 | `battery` | `BatteryCard` | `off` / `charge` / `discharge` / `idle` |
+| `wallbox` | `WallboxCard` | `off` / `active` / `idle`; Badge mit Ladeplan, eigener Abschnitt „Wallboxen“ |
 
 **Zwang (D-053) ist eine Achse quer zur Freigabe.** Ein wirksamer Zwang bekommt die Badge
 „Zwang" (`pill warn`) und eine Zeile „Zwang: aktiv – 2000 W (nicht aus dem Pool)"; ein
@@ -448,13 +450,16 @@ export default defineConfig({
 8. Der Theme-Schalter ist erreichbar, und **jede neue Seite wurde in beiden Modi angesehen**.
    Ein Kontrastfehler fällt nur auf, wer hinschaut.
 
-## Wallbox-Ladeziele und EVMS (D-071)
+## Wallbox (D-071, D-073)
 
-Das bestehende Formular für regelbare Geräte ergänzt „Wallbox-Anbindung“.
-Die Auswahl stammt aus `supported.charging_backends`. Neue Wege verwenden Watt,
-blenden separate Istsensor-/Ausgabeeinheit-Felder aus und zeigen das Rückmeldungszeitlimit.
-Beim Aktivieren müssen Leistungsgrenzen neu eingegeben werden; keine stillschweigende
-Übernahme von Amperewerten. [Fachliches Verhalten](device_classes/charging.md).
+Wallboxen in Watt sind eine eigene Klasse im Geräteformular („Wallbox (Ladepunkt in Watt)“,
+`DeviceFieldsWallbox`): Anbindung aus `supported.charging_backends` ohne den leeren Wert,
+Rückmeldungszeitlimit, Mindestlaufzeit, Mindestauszeit und dieselben sechs Grenz- und
+Rampenfelder wie beim regelbaren Gerät (`GrenzenUndRampe`). Das Formular für regelbare
+Geräte hat keine Wallbox-Anbindung mehr. Die Statusseite zeigt Wallboxen in einem eigenen
+Abschnitt mit Ladeplan, Profil, Zugang, Fahrzeug, Grund für 0 W und Restzeiten. Die Helfer
+(Ladeplan, Profil, Zugang usw.) kommen auf der Steuerungsseite aus dem Steuerschema; interne
+Ersatzwerte gehen dort wie bei allen Geräten. [Fachliches Verhalten](device_classes/wallbox.md).
 
 ### Skytech Energy TV
 

@@ -139,7 +139,11 @@ Vor dem ersten Commit lesen: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lizenz
 
-Privates Projekt, keine Lizenz erteilt.
+MIT — siehe [LICENSE](LICENSE).
+
+## Unterstützen
+
+Gefällt dir das Projekt? [Spendier mir einen Kaffee](https://buymeacoffee.com/nicohackl).
 
 ## Vorbereitete Wallbox-Anbindung über EVMS
 

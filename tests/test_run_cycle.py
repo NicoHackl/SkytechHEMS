@@ -4,8 +4,7 @@ Diese Tests fahren die vollständige Pipeline
     HA-State → update_from_ha → consume_from_pool → allocate → ramp → get_write_ops
 und prüfen die tatsächlich an HA geschriebenen Sollwerte (write_ops). Genau diese
 Integrationsebene fehlte – die übrigen run_cycle-Tests laufen mit null Geräten.
-Sie zementieren außerdem die Entitätsnamen-Konvention (Präfix, _w/_a-Suffix,
-anzahl_phase) sowie die Watt↔Ampere-Umrechnung.
+Sie zementieren außerdem die Entitätsnamen-Konvention (Präfix, _w-Suffix).
 """
 
 import pytest
@@ -428,46 +427,6 @@ def test_extern_erzwungenes_regelbares_geraet_blaeht_pool_nicht_auf():
     assert res["status"]["pool_w"] == pytest.approx(0.0)
     op = _op_for(res["write_ops"], "input_number.ems_heizstab_anforderung_leistung_w")
     assert op is None   # Sollwert bleibt 0 – keine Anforderung wegen Fremdlast
-
-
-# ---------------------------------------------------------------------------
-# Ampere-Modus: Umrechnung, Floor-Rounding, Phasenwahl, Entitätsnamen
-# ---------------------------------------------------------------------------
-
-def test_ampere_device_writes_floored_ampere_and_phase():
-    # Wallbox (entity_prefix=wallbox, ampere, phases="1,3"). Pool = 5000 W bei
-    # 230 V Fallback. 3-phasig: floor(5000 / 690) = 7 A; Phasenwahl = 3.
-    ctrl = EMSController(
-        [{"name": "wallbox_1", "class": "controllable",
-          "actual_power_entity": "sensor.wb", "entity_prefix": "wallbox",
-          "allowed_modes": "auto", "output_unit": "ampere", "phases": "1,3", **CTRL_FALLBACKS}],
-        residual_power_entity="sensor.s",
-    )
-    states = {
-        **_global(),
-        "input_boolean.ems_wallbox_freigabe": "on",
-        "input_boolean.ems_wallbox_technische_freigabe": "on",
-        "input_select.ems_wallbox_modus": "auto",
-        "input_number.ems_wallbox_prioritat": 1,
-        "input_number.ems_wallbox_min_technisch_a": 6,
-        "input_number.ems_wallbox_max_technisch_a": 16,
-        "input_number.ems_wallbox_geschutzte_mindestleistung_a": 0,
-        "input_number.ems_wallbox_reserve_w": 0,
-        "input_number.ems_wallbox_hoch_regelzeit_s": 0,
-        "input_number.ems_wallbox_runter_regelzeit_s": 0,
-        "input_number.ems_wallbox_max_anderung_pro_schritt_a": 16,
-        "input_number.ems_wallbox_min_anderung_pro_schritt_a": 0,
-        "input_number.ems_wallbox_anforderung_leistung_a": 0,
-        # Bei phases "1,3" ist der Phasenhelfer ein Schreibziel und damit Pflicht.
-        "input_number.ems_wallbox_anzahl_phase": 1,
-        "sensor.wb": 0,
-        "sensor.s": 5000,
-    }
-    res = ctrl.run_cycle(make_states(states))
-    amp   = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    phase = _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase")
-    assert amp is not None and amp[2]["value"] == 7        # floor(5000/690) = 7 A
-    assert phase is not None and phase[2]["value"] == 3.0  # 3-phasig gewählt
 
 
 # ---------------------------------------------------------------------------
@@ -1671,89 +1630,6 @@ def test_zwang_ende_regelbar_nur_ein_zyklus_frei():
     assert _dev(res)["new_w"] == pytest.approx(1000)
 
 
-# ---- Ampere ----
-
-def _wallbox_cfg():
-    return {"name": "wallbox_1", "class": "controllable",
-            "actual_power_entity": "sensor.wb", "entity_prefix": "wallbox",
-            "allowed_modes": "auto", "output_unit": "ampere", "phases": "1,3", **CTRL_FALLBACKS}
-
-
-def _wallbox_states(**over):
-    states = {
-        **_global(),
-        "input_boolean.ems_wallbox_freigabe": "on",
-        "input_boolean.ems_wallbox_technische_freigabe": "on",
-        "input_select.ems_wallbox_modus": "auto",
-        "input_number.ems_wallbox_prioritat": 1,
-        "input_number.ems_wallbox_min_technisch_a": 6,
-        "input_number.ems_wallbox_max_technisch_a": 16,
-        "input_number.ems_wallbox_geschutzte_mindestleistung_a": 0,
-        "input_number.ems_wallbox_reserve_w": 0,
-        "input_number.ems_wallbox_hoch_regelzeit_s": 0,
-        "input_number.ems_wallbox_runter_regelzeit_s": 0,
-        "input_number.ems_wallbox_max_anderung_pro_schritt_a": 16,
-        "input_number.ems_wallbox_min_anderung_pro_schritt_a": 0,
-        "input_number.ems_wallbox_min_umschaltzeit_s": 0,
-        "input_number.ems_wallbox_anforderung_leistung_a": 0,
-        "input_number.ems_wallbox_anzahl_phase": 1,
-        "sensor.wb": 0,
-        "sensor.s": 0,
-    }
-    states.update(over)
-    return states
-
-
-@pytest.mark.parametrize(("zwang_w", "phasen", "ampere"), [
-    (3680, None, 16),   # einphasig: 16 A × 230 V; Phase bleibt 1 → kein Phasen-Op
-    (11000, 3.0, 15),   # dreiphasig: floor(11000 / 690) = 15 A
-])
-def test_zwang_ampere_waehlt_phasen_und_ampere_zur_zwangsleistung(zwang_w, phasen, ampere):
-    """Die Zwangsleistung ist immer Watt; Phasen und Ampere folgen ihr."""
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    res = ctrl.run_cycle(make_states(_wallbox_states(**_force("wallbox", leistung=zwang_w))))
-    amp   = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    phase = _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase")
-    assert amp[2]["value"] == ampere
-    assert (phase[2]["value"] if phase else None) == phasen
-    assert _dev(res, "wallbox_1")["force_w"] == pytest.approx(zwang_w)
-
-
-def test_zwang_ampere_liest_leistung_in_watt_nicht_in_ampere():
-    """`_force_leistung_a` ist kein Helfer – nur `_force_leistung_w` zählt."""
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    states = _wallbox_states(**{
-        "input_boolean.ems_wallbox_force": "on",
-        "input_number.ems_wallbox_force_leistung_a": 16,
-    })
-    dev = _dev(ctrl.run_cycle(make_states(states)), "wallbox_1")
-    assert dev["force_blocked_reason"] == "keine_leistung"
-    assert "input_number.ems_wallbox_force_leistung_w" in dev["entity_diagnostics"]
-
-
-def test_zwang_ampere_respektiert_phasensperre():
-    """Die Umschaltsperre schützt Hardware und gilt auch unter Zwang."""
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    # Zyklus 1: Ladestart mit 11 kW → Wechsel 1→3 Phasen, Sperre beginnt.
-    res = ctrl.run_cycle(make_states(_wallbox_states(**{
-        **_force("wallbox", leistung=11000),
-        "input_number.ems_wallbox_min_umschaltzeit_s": 300,
-    })))
-    assert _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase")[2]["value"] == 3.0
-    # Zyklus 2: Zwang auf 3680 W während des Ladens – die Sperre hält 3 Phasen,
-    # der Zwang wird auf das dreiphasige Minimum (6 A) geklemmt.
-    res = ctrl.run_cycle(make_states(_wallbox_states(**{
-        **_force("wallbox", leistung=3680),
-        "input_number.ems_wallbox_min_umschaltzeit_s": 300,
-        "input_number.ems_wallbox_anforderung_leistung_a": 15,
-        "input_number.ems_wallbox_anzahl_phase": 3,
-    })))
-    assert _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase") is None
-    amp = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    assert amp[2]["value"] == 6
-    assert _dev(res, "wallbox_1")["force_w"] == pytest.approx(4140)
-
-
 def test_status_traegt_zwangsfelder_additiv():
     ctrl = EMSController([_heizstab_cfg(), _luft_cfg()], residual_power_entity="sensor.s")
     states = {**_heizstab_states(), **_binary("luft", prio=9, power=2000), "switch.luft": "off"}
@@ -2064,78 +1940,8 @@ def test_ohne_speicher_kein_verbraucherdefizit():
     assert status["verbraucherdefizit_w"] == 0
 
 
-# ---- T-01: Phasenwechsel muss den passenden Strom mitschreiben ----
-
-def test_phasenwechsel_schreibt_strom_trotz_totband_und_rampe():
-    # Vorher 1 Phase, 16 A (3680 W), Wallbox zieht 3680 W, Überschuss +1320 W → Pool 5000 W.
-    # Intern 4140 W (6 A dreiphasig): Änderung 460 W < Totband 690 W (dreiphasig). Früher
-    # entfiel der Stromwert, der Helfer blieb auf 16 A – dreiphasig 11 kW freigegeben.
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    res = ctrl.run_cycle(make_states(_wallbox_states(**{
-        "input_number.ems_wallbox_anforderung_leistung_a": 16,
-        "input_number.ems_wallbox_anzahl_phase": 1,
-        "input_number.ems_wallbox_hoch_regelzeit_s": 60,
-        "input_number.ems_wallbox_runter_regelzeit_s": 60,
-        "input_number.ems_wallbox_max_anderung_pro_schritt_a": 2,
-        "input_number.ems_wallbox_min_anderung_pro_schritt_a": 1,
-        "sensor.wb": 3680,
-        "sensor.s": 1320,
-    })))
-    phase = _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase")
-    amp = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    assert phase is not None and phase[2]["value"] == 3.0
-    assert amp is not None and amp[2]["value"] == 6   # floor(4140 / 690) = 6 A
-
-
-def test_phasenwechsel_runter_schreibt_strom_mit():
-    # Dreiphasig 6 A (4140 W), Pool 3640 W trägt dreiphasig das Minimum nicht mehr →
-    # einphasig. Der Stromhelfer muss mit der neuen Phasenzahl mitgeschrieben werden.
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    res = ctrl.run_cycle(make_states(_wallbox_states(**{
-        "input_number.ems_wallbox_anforderung_leistung_a": 6,
-        "input_number.ems_wallbox_anzahl_phase": 3,
-        "input_number.ems_wallbox_hoch_regelzeit_s": 60,
-        "input_number.ems_wallbox_runter_regelzeit_s": 60,
-        "input_number.ems_wallbox_max_anderung_pro_schritt_a": 2,
-        "input_number.ems_wallbox_min_anderung_pro_schritt_a": 1,
-        "sensor.wb": 4140,
-        "sensor.s": -500,
-    })))
-    phase = _op_for(res["write_ops"], "input_number.ems_wallbox_anzahl_phase")
-    amp = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    assert phase is not None and phase[2]["value"] == 1.0
-    assert amp is not None and 6 <= amp[2]["value"] <= 16
-
-
-# ---- Ampere-Gerät ohne gültige Istleistung fährt auf 0 A (Vertrag Wallbox-Provider) ----
-
-@pytest.mark.parametrize("ist", ["unavailable", "unknown", "abc", None])
-def test_ampere_ohne_gueltige_istleistung_schreibt_null(ist):
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    states = _wallbox_states(**{
-        "input_number.ems_wallbox_anforderung_leistung_a": 10,
-        "sensor.s": 5000,
-    })
-    if ist is None:
-        del states["sensor.wb"]
-    else:
-        states["sensor.wb"] = ist
-    res = ctrl.run_cycle(make_states(states))
-    amp = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    assert amp is not None and amp[2]["value"] == 0
-    dev = _dev(res, "wallbox_1")
-    assert "istleistung_ungueltig" in dev["inactive_reasons"]
-    assert dev["runtime_active"] is False
-
-
-def test_ampere_mit_gueltiger_istleistung_bleibt_aktiv():
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    res = ctrl.run_cycle(make_states(_wallbox_states(**{"sensor.s": 5000})))
-    assert "istleistung_ungueltig" not in _dev(res, "wallbox_1")["inactive_reasons"]
-
-
 def test_watt_geraet_ohne_istleistung_bleibt_unveraendert():
-    # Bewusst nur Ampere-Geräte: ein Heizstab ohne Istleistung regelt wie bisher.
+    # Ein Heizstab ohne Istleistung regelt wie bisher (kein Ausschluss).
     ctrl = EMSController([_heizstab_cfg()], residual_power_entity="sensor.s")
     states = _heizstab_states()
     states["sensor.heizstab_ist"] = "unavailable"
@@ -2213,39 +2019,3 @@ def _wallbox_interface(freigabe, grund=None):
     return {"sensor.wallbox_provider_schnittstelle": attrs}
 
 
-@pytest.mark.parametrize("grund", ["nicht_erreichbar", "kein_fahrzeug", "fehlerstrom"])
-def test_gesperrte_wallbox_schreibt_null_und_gibt_ueberschuss_frei(grund):
-    ctrl = EMSController([_wallbox_cfg(), _heizstab_cfg()], residual_power_entity="sensor.s")
-    states = {
-        **_wallbox_states(**{"input_number.ems_wallbox_anforderung_leistung_a": 10,
-                             "sensor.s": 5000}),
-        **_controllable_w("heizstab", min_w=500, max_w=3000, prio=2),
-        "sensor.heizstab_ist": 0,
-        "sensor.wallbox_provider_schnittstelle": "wallbox",
-    }
-    res = ctrl.run_cycle(make_states(states, attributes=_wallbox_interface(False, grund)))
-
-    amp = _op_for(res["write_ops"], "input_number.ems_wallbox_anforderung_leistung_a")
-    assert amp is not None and amp[2]["value"] == 0
-    dev = _dev(res, "wallbox_1")
-    assert "wallbox_gesperrt" in dev["inactive_reasons"]
-    assert dev["runtime_active"] is False
-    assert dev["geraet_sperrgrund"] == grund
-    heiz = _op_for(res["write_ops"], "input_number.ems_heizstab_anforderung_leistung_w")
-    assert heiz is not None and heiz[2]["value"] > 0  # Überschuss geht an den Heizstab
-
-
-@pytest.mark.parametrize("attrs", [None, {"wallbox_freigabe": True}, {"wallbox_freigabe": "off"},
-                                   {"andere_wallbox_freigabe": False}])
-def test_wallbox_ohne_sperre_regelt_normal(attrs):
-    """Fehlende Schnittstelle, `true`, kein Bool oder ein anderes Präfix: keine Sperre."""
-    ctrl = EMSController([_wallbox_cfg()], residual_power_entity="sensor.s")
-    states = _wallbox_states(**{"sensor.s": 5000})
-    attributes = None
-    if attrs is not None:
-        states["sensor.wallbox_provider_schnittstelle"] = "wallbox"
-        attributes = {"sensor.wallbox_provider_schnittstelle": attrs}
-    res = ctrl.run_cycle(make_states(states, attributes=attributes))
-    dev = _dev(res, "wallbox_1")
-    assert "wallbox_gesperrt" not in dev["inactive_reasons"]
-    assert dev["geraet_sperrgrund"] is None

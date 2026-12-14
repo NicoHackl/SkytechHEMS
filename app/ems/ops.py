@@ -63,8 +63,11 @@ def safe_shutdown_ops(device_config: Dict[str, Any]) -> List[WriteOp]:
     prefix = device_config.get("entity_prefix") or name
     device_class = device_config.get("class") or ""
 
-    if device_class == "controllable":
-        suffix = "a" if device_config.get("output_unit") == "ampere" else "w"
+    if device_class in ("controllable", "wallbox"):
+        # Ein Gerät aus der Zeit vor D-074 kann noch den Ampere-Helfer tragen; beim
+        # Löschen wird genau dieser auf 0 gesetzt.
+        suffix = ("a" if device_class == "controllable"
+                  and device_config.get("output_unit") == "ampere" else "w")
         return [WriteOp("input_number", "set_value", {
             "entity_id": f"input_number.ems_{prefix}_anforderung_leistung_{suffix}",
             "value": 0.0,

@@ -1,32 +1,33 @@
-name: CI (Lint, Tests & Frontend)
+# Prüft den Arbeitsbranch und übernimmt grüne Stände nach dev/main.
+# Ablauf und Begründung: docs/git-workflow.md
+name: CI (Prüfung & Frontend)
 
 on:
   push:
-    branches: [claude/main, main]
-  pull_request:
-    branches: [claude/main, main]
+    branches: [dev/dev]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  lint-and-test:
+  pruefen:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      # Die Tabelle „Befehle“ in AGENTS.md legt die venv mit python3.12 an.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
-          pip install -r app/requirements.txt
-
-      - name: Ruff (Lint)
-        run: ruff check app tests
-
-      - name: Pytest
-        run: pytest -q
+      # Liest die Befehle aus AGENTS.md; gleicher Einstieg für lokale Prüfung und Fallback.
+      - name: Vollständige Prüfung
+        run: bash scripts/check.sh
 
   frontend:
     runs-on: ubuntu-latest
@@ -59,4 +60,47 @@ jobs:
           if ! git diff --exit-code --stat app/static; then
             echo "::error::app/static weicht vom frischen Build ab. 'cd web && npm run build' ausfuehren und das Ergebnis mitcommitten."
             exit 1
+          fi
+
+  nach-dev-main:
+    needs: [pruefen, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Nur Fast-Forward: Weicht dev/main vom Arbeitsbranch ab, schlägt der Push fehl,
+      # statt etwas zu überschreiben. Die Richtung ist einseitig.
+      - name: Nach dev/main übernehmen
+        run: git push origin "${{ github.sha }}:refs/heads/dev/main"
+
+      # Öffnet den Pull Request nach main, falls es neue Commits gibt und noch keiner offen ist, und
+      # weist ihn dem Repo-Besitzer zu. Es gibt immer höchstens einen offenen. Ein Pull Request, den
+      # der Workflow-Token anlegt, startet keine weiteren Workflows (die Prüfungen gelten über den
+      # gleichen Commit schon). Voraussetzung: Settings → Actions → General → "Allow GitHub Actions
+      # to create and approve pull requests".
+      - name: Pull Request nach main öffnen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          neu="$(git rev-list --count "origin/main..${GITHUB_SHA}")"
+          offen="$(gh pr list --repo "$REPO" --head dev/main --base main --state open --json number --jq length)"
+          if [ "$neu" -eq 0 ] || [ "$offen" -gt 0 ]; then
+            echo "Kein neuer Pull Request nötig (neue Commits: ${neu}, offene Pull Requests: ${offen})."
+            exit 0
+          fi
+          {
+            echo "Automatisch geöffnet, nachdem alle Prüfungen auf dev/dev grün waren."
+            echo
+            echo "Neue Commits seit main:"
+            git log --format='- %s' "origin/main..${GITHUB_SHA}"
+            echo
+            echo "**Bitte als Merge-Commit mergen** (nicht Squash, nicht Rebase)."
+          } > "$RUNNER_TEMP/pr-body.md"
+          if ! gh pr create --repo "$REPO" --base main --head dev/main --assignee "$OWNER" \
+              --title "Freigabe: dev/main → main" --body-file "$RUNNER_TEMP/pr-body.md"; then
+            echo "::warning::Pull Request konnte nicht angelegt werden. Einstellung prüfen: Settings → Actions → General → Allow GitHub Actions to create and approve pull requests. Sonst von Hand: gh pr create --base main --head dev/main --assignee ${OWNER}"
           fi

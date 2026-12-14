@@ -115,31 +115,16 @@ configuration:
       Fehlt sie, wird der Eintrag beim Start übersprungen und in der
       Oberfläche als inaktives Gerät angezeigt.
 
-      • output_unit (optional, Standard „watt") – Einheit des Ausgabewerts.
-      „watt" schreibt Watt in die Anforderungs-Entität. „ampere" rechnet die
-      intern berechneten Watt in ganze Ampere um (immer abgerundet) und nutzt
-      die _a-Helfer – benötigt von Wallboxen und ähnlichen Geräten.
-
-      • phases (optional, nur bei output_unit=ampere, Standard „1") –
-      Kommagetrennte Phasenkonfiguration. Erlaubt sind „1" (einphasig), „3"
-      (dreiphasig) oder „1,3" (automatische Phasenumschaltung). Bei „1,3"
-      wählt das HEMS dreiphasiges Laden, sobald der PV-Pool ausreicht
-      (floor(Pool ÷ (Phasen × U)) ≥ technical_minimum), sonst einphasig.
-
-      • phase_switch_delay_s (optional, nur bei phases „1,3", Standard 300) –
-      Sperrzeit in Sekunden zwischen zwei Phasenwechseln. Fallback für den
-      optionalen Helfer input_number.ems_<präfix>_min_umschaltzeit_s.
-
-      • voltage_l1_entity / voltage_l2_entity / voltage_l3_entity (optional,
-      nur bei output_unit=ampere) – HA-Sensoren für die Phasenspannungen L1-N,
-      L2-N und L3-N in Volt. Plausibilitätsbereich 180–260 V je Phase;
-      außerhalb oder bei fehlendem Sensor werden 230 V verwendet.
+      • Der frühere Ampere-Modus (output_unit „ampere", phases,
+      phase_switch_delay_s, voltage_l1/l2/l3_entity) entfällt. Ein solches
+      Gerät wird als ungültig angezeigt und muss gelöscht werden; Wallboxen
+      werden in der Klasse „wallbox" neu angelegt.
 
       • technical_minimum / technical_maximum (Pflicht) – Untere und obere
-      technische Grenze in der zu output_unit passenden Einheit (W oder A).
+      technische Grenze in Watt.
       technical_minimum ab 0, technical_maximum größer als 0 und mindestens so
       groß wie das Minimum. Beide sind Fallback für die gleichnamigen Helfer
-      min_technisch_<w|a> und max_technisch_<w|a>: ein gültiger HA-Wert hat
+      min_technisch_w und max_technisch_w: ein gültiger HA-Wert hat
       Vorrang, ein fehlender oder ausgefallener wird durch diesen Wert ersetzt.
 
       • increase_delay_s / decrease_delay_s (Pflicht) – Mindestabstand in
@@ -149,9 +134,9 @@ configuration:
 
       • maximum_step_change / minimum_step_change (Pflicht) – Maximale
       Sollwertänderung je Regelzyklus (größer als 0) und Schreib-Totband (ab 0,
-      höchstens so groß wie das Maximum), beide in der Einheit aus output_unit.
-      Fallback für max_anderung_pro_schritt_<w|a> und
-      min_anderung_pro_schritt_<w|a>.
+      höchstens so groß wie das Maximum), beide in Watt.
+      Fallback für max_anderung_pro_schritt_w und
+      min_anderung_pro_schritt_w.
 
       Fehlt eines dieser sechs Felder, wird das Gerät beim Start nicht
       registriert und mit dem konkreten Feldfehler als inaktives Gerät

@@ -31,6 +31,7 @@ from emergency_rules import condition_error
 from ha_client import HAClient
 from ems import EMSController, StateProxy
 from ems.devices import EP_INTERFACE_ENTITY, BatteryDevice, Device
+from ems.wallbox import PLAN_OPTIONS, PROFIL_OPTIONS, ZUGANG_OPTIONS
 from ems.state import is_gate_entity
 from internal_values import (
     INTERNAL_VALUES_FILENAME,
@@ -196,9 +197,9 @@ _GLOBAL_CTRL_ITEMS_REST = [
 ]
 
 
-def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
-    suf = 'a' if output_unit == 'ampere' else 'w'
-    unit = 'A' if output_unit == 'ampere' else 'W'
+def _ctrl_items_controllable(p: str) -> list:
+    suf = 'w'
+    unit = 'W'
     items = [
         _control_item(f"input_boolean.ems_{p}_freigabe", "Freigabe", "freigabe", "user_control"),
         _control_item(
@@ -207,8 +208,7 @@ def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
         ),
         _control_item(f"input_select.ems_{p}_modus", "Modus", "modus", "user_control",
                       options=Device.DEVICE_MODES),
-        # Zwang (D-053): Leistung bewusst immer in Watt, auch im Ampere-Modus
-        # – wie reserve_w. Beide Helfer sind optional.
+        # Zwang (D-053): beide Helfer sind optional.
         _control_item(f"input_boolean.ems_{p}_force", "Zwang", "force", "user_control"),
         _control_item(
             f"input_number.ems_{p}_force_leistung_w", "Zwangsleistung", "force_leistung_w",
@@ -258,11 +258,82 @@ def _ctrl_items_controllable(p: str, output_unit: str = 'watt') -> list:
             planning_relevant=False,
         ),
     ]
-    if output_unit == 'ampere':
+    return items
+
+
+def _ctrl_items_wallbox(p: str, backend: str) -> list:
+    """Helfer einer Wallbox (Klasse wallbox). Ohne Zwang und ohne Phasenhelfer:
+    Strom und Phasen wählt der Empfänger des Wattbudgets."""
+    items = [
+        _control_item(f"input_boolean.ems_{p}_freigabe", "Freigabe", "freigabe", "user_control"),
+        _control_item(
+            f"input_boolean.ems_{p}_technische_freigabe", "Technische Freigabe",
+            "technische_freigabe", "technical_gate",
+        ),
+        _control_item(f"input_select.ems_{p}_modus", "Modus", "modus", "user_control",
+                      options=Device.DEVICE_MODES),
+        _control_item(f"input_select.ems_{p}_ladeplan", "Ladeplan", "ladeplan", "user_control",
+                      options=tuple(PLAN_OPTIONS)),
+        _control_item(f"input_select.ems_{p}_profil", "Profil", "profil", "user_preference",
+                      options=tuple(PROFIL_OPTIONS)),
+    ]
+    if backend == "evms":
         items.append(_control_item(
-            f"input_number.ems_{p}_min_umschaltzeit_s", "Phasenwechsel-Mindestzeit",
-            "min_umschaltzeit_s", "control_tuning", unit="s", planning_relevant=False,
-        ))
+            f"input_select.ems_{p}_zugang", "Zugang", "zugang", "user_preference",
+            options=tuple(ZUGANG_OPTIONS)))
+    items += [
+        _control_item(
+            f"input_number.ems_{p}_prioritat", "Priorität", "prioritat", "user_preference"
+        ),
+        _control_item(
+            f"input_boolean.ems_{p}_aus_speicher_decken", "Aus Speicher decken (Überschuss)",
+            "aus_speicher_decken", "user_preference",
+        ),
+        _control_item(
+            f"input_boolean.ems_{p}_schnell_aus_speicher_decken",
+            "Aus Speicher decken (Schnell)", "schnell_aus_speicher_decken", "user_preference",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_geschutzte_mindestleistung_w", "Geschützte Mindestleistung",
+            "geschutzte_mindestleistung", "user_preference", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_min_technisch_w", "Min. Leistung technisch",
+            "min_technisch", "technical_constraint", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_max_technisch_w", "Max. Leistung technisch",
+            "max_technisch", "technical_constraint", unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_reserve_w", "Reserve", "reserve_w", "user_preference",
+            unit="W",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_mindestlaufzeit_s", "Mindestlaufzeit",
+            "mindestlaufzeit_s", "timing_guard", unit="s",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_mindestauszeit_s", "Mindestauszeit",
+            "mindestauszeit_s", "timing_guard", unit="s",
+        ),
+        _control_item(
+            f"input_number.ems_{p}_hoch_regelzeit_s", "Hoch-Regelzeit", "hoch_regelzeit_s",
+            "control_tuning", unit="s", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_runter_regelzeit_s", "Runter-Regelzeit",
+            "runter_regelzeit_s", "control_tuning", unit="s", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_max_anderung_pro_schritt_w", "Max. Änderung/Schritt",
+            "max_anderung_pro_schritt", "control_tuning", unit="W", planning_relevant=False,
+        ),
+        _control_item(
+            f"input_number.ems_{p}_min_anderung_pro_schritt_w", "Totband (Deadband)",
+            "min_anderung_pro_schritt", "control_tuning", unit="W", planning_relevant=False,
+        ),
+    ]
     return items
 
 
@@ -433,25 +504,29 @@ def _build_device_controls_schema(
             "control_policy": "pv_surplus_only",
         }
         if cls == "controllable":
-            output_unit = cfg["output_unit"]
-            suffix = "a" if output_unit == "ampere" else "w"
-            allowed_phases = [int(value) for value in cfg["phases"].split(",")]
-            # Additiv ergaenzt (D-046): der Phasenhelfer existiert genau dann,
-            # wenn das Geraet ihn auch beschreibt - siehe write_targets().
-            phase_entity = (f"input_number.ems_{prefix}_anzahl_phase"
-                            if output_unit == "ampere" and len(allowed_phases) > 1 else "")
+            # Seit D-074 nur Watt: output_unit, phase_entity, allowed_phases und
+            # voltage_entities bleiben als feste Werte im Schema (Vertrag HEMS–EP).
             base.update({
-                "output_unit": output_unit,
+                "output_unit": "watt",
                 "charging_backend": cfg["charging_backend"],
                 "actual_power_entity": cfg["actual_power_entity"],
-                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_{suffix}",
-                "phase_entity": phase_entity,
-                "allowed_phases": allowed_phases,
-                "voltage_entities": [
-                    value for key in ("voltage_l1_entity", "voltage_l2_entity", "voltage_l3_entity")
-                    if (value := cfg[key])
-                ],
-                "items": _ctrl_items_controllable(prefix, output_unit),
+                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_w",
+                "phase_entity": "",
+                "allowed_phases": [],
+                "voltage_entities": [],
+                "items": _ctrl_items_controllable(prefix),
+            })
+            schema.append(base)
+        elif cls == "wallbox":
+            base.update({
+                "output_unit": "watt",
+                "charging_backend": cfg["charging_backend"],
+                "actual_power_entity": "",
+                "request_entity": f"input_number.ems_{prefix}_anforderung_leistung_w",
+                "phase_entity": "",
+                "allowed_phases": [],
+                "voltage_entities": [],
+                "items": _ctrl_items_wallbox(prefix, cfg["charging_backend"]),
             })
             schema.append(base)
         elif cls == "binary":
@@ -678,6 +753,7 @@ class HEMSApp:
             self._last_states = states
             self._last_states_at = time.monotonic()
             if await self._emergency_cycle(states):
+                self.ems.note_no_allocation(time.time())
                 # Auch während der Notabschaltung lebt das HEMS: die Provider
                 # setzen dann die vom HEMS genullten Helfer um. Gemessen wurde in
                 # diesem Zyklus nicht – deshalb ohne Istwerte.
@@ -764,7 +840,9 @@ class HEMSApp:
                 now, cycle_status=self._last_status, devices=self._tariff_devices, states=self._last_states,
                 price=self.tariff.price, pv=self.tariff.pv_curve, load=self.insight.load_forecast,
                 load_reason=self.insight.load_reason))
-            status["insight"] = await self.insight.record(now, status)
+            status["insight"] = await self.insight.record(
+                now, status, ranks_before=self.ems.ranks_before,
+                energy_between=self.ems.energy_between)
             await self._tariff_publisher.publish(self.ha, status, self._last_states)
         except Exception as exc:
             log.error("Dynamischer Strompreis: Auswertung fehlgeschlagen: %s", exc, exc_info=True)
