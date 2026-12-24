@@ -13,8 +13,9 @@ nichts und fließt in keine Regelentscheidung ein.
 * **Ladefenster:** günstigster zusammenhängender Block vor dem Leerlaufen. Reicht der
   Speicher nicht bis zu einem Block (leer oder fast leer), gilt als Frist der nächste
   PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
-  PV-Überschuss, höchstens die freie Kapazität, und ändert sich erst, wenn sich der
-  Bedarf um eine ganze Slotlänge verschoben hat – sonst springt das Fenster im Minutentakt.
+  PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust. Sie wird nie
+  kürzer als der Bedarf; sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt –
+  sonst springt das Fenster im Minutentakt.
 * **Netzladen zulässig** = Freigabe UND (Manuell ODER PV zu wenig); je Speicher
   zusätzlich dessen Schalter. „PV zu wenig“ ist bis zur Entscheidung über die
   Steuerungslogik immer unbekannt und damit falsch (Plan E-18).
@@ -51,15 +52,22 @@ def end_of_today(now: datetime) -> datetime:
 
 
 def block_slots(hours_needed: Optional[float], raster_h: float, previous_h: Optional[float]) -> int:
-    """Blocklänge in Slots; die vorige Länge bleibt, bis der Bedarf eine ganze Slotlänge davon abweicht."""
+    """Blocklänge in Slots, nie kürzer als der Bedarf.
+
+    Steigt der Bedarf, gilt sofort die längere Länge. Sinkt er, bleibt die vorige Länge, bis der
+    Bedarf anderthalb Slots darunter liegt – so springt der Block nicht an der Rundungsgrenze hin
+    und her.
+    """
     if not hours_needed or raster_h <= 0:
         return 1
     raw = hours_needed / raster_h
+    needed = max(1, math.ceil(raw - 1e-9))
     if previous_h:
         previous = previous_h / raster_h
-        if abs(previous - round(previous)) < 1e-9 and round(previous) >= 1 and abs(raw - previous) < 1:
-            return int(round(previous))
-    return max(1, math.ceil(raw - 1e-9))
+        whole = round(previous)
+        if abs(previous - whole) < 1e-9 and whole >= needed and whole - raw < 1.5:
+            return int(whole)
+    return needed
 
 
 @dataclass(frozen=True)
@@ -330,9 +338,11 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
     if median is not None:
         limit = median.until or median.horizon_end
         surplus = first_surplus(now, load, pv) if load is not None else None
-        # Bedarf: Netzbezug bis zum PV-Überschuss, höchstens was in den Speicher passt.
+        # Bedarf: Netzbezug bis zum PV-Überschuss, höchstens was in den Speicher passt – beides als
+        # nutzbare Energie. Die Ladeleistung wirkt am Eingang: je kWh aus dem Netz kommen nach Lade-
+        # und Entladeverlust nur `eta_in` kWh nutzbar wieder heraus.
         needed_kwh = min(median.deficit_after_kwh, max(usable_max - usable, 0.0))
-        hours_needed = (needed_kwh / charge_kw) if charge_kw > 0 else None
+        hours_needed = (needed_kwh / (charge_kw * eta_in)) if charge_kw > 0 and eta_in > 0 else None
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
         block = block_slots(hours_needed, raster_h, previous_block_h)
         window = cheapest_block(coming, block, limit) if coming else None

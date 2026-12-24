@@ -13,7 +13,7 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 - `sensor.ems_dyn_verbrauch_prognose` zeigt jetzt den Verbrauch für den Rest von heute, dazu „morgen“ mit Band als Attribute. Der Wert ändert sich nur noch mit einer neuen Prognose (stündlich) und zum Tageswechsel. Bisher schrieb der Sensor jede Minute einen neuen Wert (rund 7 100 Einträge je Woche).
 - `sensor.ems_dyn_speicher_reichweite` zeigt die Reichweite jetzt in Stunden und lässt sich als Kurve darstellen. Er zappelt nicht mehr an der Rundungsgrenze und läuft bei leerem Speicher nicht mehr mit der Uhr mit (dann `0`). Vorsichtige und zuversichtliche Reichweite stehen ebenfalls in Stunden in den Attributen.
 - Das günstigste Ladefenster gibt es jetzt auch bei leerem Speicher: Die Frist reicht dann bis zum nächsten PV-Überschuss bzw. bis zum Ende der Prognose (Attribut `frist`). Bisher war `sensor.ems_dyn_preisfenster` genau in diesem Fall nicht verfügbar.
-- Die Blocklänge des Ladefensters deckt höchstens die freie Kapazität der Speicher und wechselt erst, wenn der Bedarf eine ganze Slotlänge abweicht. Dadurch springt das Fenster nicht mehr im Minutentakt.
+- Die Blocklänge des Ladefensters deckt höchstens die freie Kapazität der Speicher und rechnet jetzt mit Lade- und Entladeverlust; bisher war sie dadurch zu kurz (z. B. 7 statt 8 Viertelstunden für einen leeren Speicher). Sie ist nie kürzer als der Bedarf und wird erst kürzer, wenn der Bedarf anderthalb Slots darunter liegt. Dadurch springt das Fenster nicht mehr im Minutentakt.
 - Die Seite „Dynamischer Strompreis“ zeigt Verbrauch „Rest heute“ und „morgen“, den Ladebedarf und die Frist des Ladefensters.
 
 ### Geändert — 14.12.2026 (Vorlage angebunden, D-076)

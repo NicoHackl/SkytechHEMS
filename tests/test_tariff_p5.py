@@ -180,9 +180,10 @@ def test_analysis_figures():
     assert storage["vorsichtig"]["bis_iso"] < storage["median"]["bis_iso"] < storage["zuversichtlich"]["bis_iso"]
     assert figures["reichweite_h"] == pytest.approx(3.68)
     assert figures["naechster_ueberschuss_ab"] == "13.10.2026 10:00"
-    # Defizit ~10,2 kWh, aber nur 4,6 kWh frei: bei 5 kW Ladeleistung 0,92 h → 4 Viertelstunden.
+    # Defizit ~10,2 kWh, aber nur 4,6 kWh frei. Bei 5 kW und je 92 % Lade- und Entladewirkungsgrad
+    # kommen 4,232 kWh je Stunde nutzbar an: 1,09 h → 5 Viertelstunden.
     assert figures["ladebedarf_kwh"] == pytest.approx(4.6)
-    assert figures["ladeblock_slots"] == 4 and figures["ladeblock_h"] == 1.0
+    assert figures["ladeblock_slots"] == 5 and figures["ladeblock_h"] == 1.25
     assert figures["guenstigstes_fenster_reichweite"]["von"] == "12.10.2026 20:00"
     assert figures["fenster_frist"] == "reichweite"
     assert figures["horizont_reicht"] is True

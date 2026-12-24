@@ -122,8 +122,8 @@ def test_window_with_empty_storage_runs_until_pv_surplus():
     assert figures["fenster_frist"] == "pv_ueberschuss"
     assert figures["fenster_frist_bis"] == "13.10.2026 10:00"
     assert window["bis_iso"] <= figures["fenster_frist_bis_iso"]
-    # Leer: 8,28 kWh frei bei 5 kW → 1,66 h → 7 Viertelstunden.
-    assert figures["ladeblock_slots"] == 7
+    # Leer: 8,28 kWh frei; 5 kW mit je 92 % Lade- und Entladewirkungsgrad → 1,96 h → 8 Viertelstunden.
+    assert figures["ladeblock_slots"] == 8
     state, attrs = _sensors(status)[WINDOW_ENTITY_ID]
     assert state != "unavailable" and attrs["gueltig"] and attrs["frist"] == "pv_ueberschuss"
 
@@ -132,11 +132,16 @@ def test_block_length_is_damped():
     assert block_slots(None, 0.25, None) == 1
     assert block_slots(2.0, 0.25, None) == 8
     assert block_slots(2.01, 0.25, None) == 9
-    # Vorher 9 Slots (2,25 h): bleibt, bis der Bedarf eine ganze Slotlänge abweicht.
+    # Vorher 9 Slots (2,25 h). Steigt der Bedarf über 9 Slots, gilt sofort die längere Länge.
     assert block_slots(2.01, 0.25, 2.25) == 9
-    assert block_slots(2.26, 0.25, 2.25) == 9
-    assert block_slots(2.5, 0.25, 2.25) == 10
-    assert block_slots(2.0, 0.25, 2.25) == 8
+    assert block_slots(2.26, 0.25, 2.25) == 10
+    # Sinkt er, bleibt die vorige Länge, bis er anderthalb Slots darunter liegt.
+    assert block_slots(2.0, 0.25, 2.25) == 9
+    assert block_slots(1.9, 0.25, 2.25) == 9
+    assert block_slots(1.875, 0.25, 2.25) == 8
+    # Kein Hin und Her an der Rundungsgrenze: 8,99 ↔ 9,01 Slots bleibt nach dem ersten Sprung bei 10.
+    assert block_slots(9.01 * 0.25, 0.25, 2.25) == 10
+    assert block_slots(8.99 * 0.25, 0.25, 2.5) == 10
     # Neues Raster: die vorige Länge passt nicht in ganze Slots und zählt nicht.
     assert block_slots(2.01, 1.0, 2.25) == 3
 
@@ -154,3 +159,16 @@ def test_window_sensor_attributes_do_not_change_every_minute():
 def test_load_attributes_do_not_carry_minute_values(soc):
     attrs = _sensors(_status(NOW, _load(NOW), _cycle(soc)))[LOAD_ENTITY_ID][1]
     assert "naechste_24h_kwh" not in attrs and "p10_kwh" not in attrs
+
+
+def test_charge_block_covers_need_after_losses():
+    """Der Block muss den nutzbaren Bedarf trotz Lade- und Entladeverlusten decken."""
+    for soc in (10.0, 50.0):
+        figures = _status(NOW, _load(NOW), _cycle(soc))["kennzahlen"]
+        usable_per_input = 0.92 * 0.92
+        assert figures["ladeblock_h"] * 5.0 * usable_per_input >= figures["ladebedarf_kwh"] - 1e-9
+
+
+def test_damping_never_keeps_a_block_that_is_too_short():
+    # Vorher 9 Slots, der Bedarf steigt auf 9,9 Slots: sofort 10, nie zu kurz.
+    assert block_slots(9.9 * 0.25, 0.25, 9 * 0.25) == 10
