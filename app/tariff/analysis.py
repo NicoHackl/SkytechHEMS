@@ -10,7 +10,8 @@ nichts und fließt in keine Regelentscheidung ein.
   (Verbrauch p90, PV p10) und zuversichtlich (Verbrauch p10, PV p90). Alle
   Speicher zählen als ein Gesamtspeicher; Laden höchstens mit der Summe ihrer
   Ladeleistungen.
-* **Ladefenster:** günstigster zusammenhängender Block vor dem Leerlaufen. Reicht der
+* **Ladefenster:** günstigster zusammenhängender Block aus noch nicht begonnenen Slots vor
+  dem Leerlaufen. Reicht der
   Speicher nicht bis zu einem Block (leer oder fast leer), gilt als Frist der nächste
   PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
   PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust. Sie wird nie
@@ -345,13 +346,16 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
         hours_needed = (needed_kwh / (charge_kw * eta_in)) if charge_kw > 0 and eta_in > 0 else None
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
         block = block_slots(hours_needed, raster_h, previous_block_h)
-        window = cheapest_block(coming, block, limit) if coming else None
+        # Ein Fenster beginnt erst mit einem vollen Slot: vom laufenden ist ein Teil schon vorbei,
+        # der Block lieferte sonst weniger als den Bedarf.
+        ahead = [slot for slot in coming if slot.start >= now]
+        window = cheapest_block(ahead, block, limit) if ahead else None
         deadline, basis = limit, ("reichweite" if median.until else "horizont")
-        if window is None and coming and median.until is not None:
+        if window is None and ahead and median.until is not None:
             # Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum PV-Überschuss.
             deadline = median.next_surplus or median.horizon_end
             basis = "pv_ueberschuss" if median.next_surplus else "horizont"
-            window = cheapest_block(coming, block, deadline)
+            window = cheapest_block(ahead, block, deadline)
         figures = {
             "reichweite_h": (round((median.until - now).total_seconds() / 3600, 2) if median.until else None),
             "pv_im_fenster_kwh": median.pv_kwh,
@@ -361,7 +365,7 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
             "ladeblock_slots": block,
             "ladeblock_h": round(block * raster_h, 4),
             "guenstigstes_fenster_reichweite": window,
-            "guenstigstes_fenster_gesamt": cheapest_block(coming, block, None) if coming else None,
+            "guenstigstes_fenster_gesamt": cheapest_block(ahead, block, None) if ahead else None,
             "fenster_frist": basis,
             "fenster_frist_bis": _text(deadline), "fenster_frist_bis_iso": _iso(deadline),
             "horizont_reicht": bool(coming and coming[-1].end >= deadline),

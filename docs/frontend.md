@@ -403,6 +403,7 @@ werden dürfen:
 | Assets | `base: './'` in `vite.config.ts` | Ein absoluter Pfad (`/assets/…`) zeigt am Ingress-Präfix vorbei und liefert 404 |
 | API-Aufrufe | relativ **ohne** führenden Slash: `fetch('api/status')` | `/api/status` landet bei Home Assistant selbst, nicht beim Add-on |
 | Routing | `HashRouter` | Bei `BrowserRouter` müsste aiohttp für jeden Unterpfad die `index.html` ausliefern, obwohl es das Ingress-Präfix nicht kennt |
+| Adressen | `…/#/dynamischer-strompreis/uebersicht` | Eine als Pfad geöffnete Seite (`…/dynamischer-strompreis/uebersicht`, z. B. im Vite-Entwicklungsserver oder einer Vorschau) schreibt `web/src/deepLink.ts` vor dem ersten Rendern in diese Form um; ohne Umschreiben stünde die Status-Seite da und `api/…` zielte auf den Unterpfad. Neue erste Pfadsegmente in `ROUTE_ROOTS` nachtragen |
 
 Ein `<base href>`-Tag wäre die Alternative zum Hash-Routing gewesen; es wurde verworfen, weil es
 relative Fetches und Router zugleich beeinflusst und Fehler dann schwer zuzuordnen sind.

@@ -19,7 +19,10 @@ import { StrompreisNetzladen } from './pages/StrompreisNetzladen'
 import { StrompreisDataInsight } from './pages/StrompreisDataInsight'
 import { StrompreisQuellen } from './pages/StrompreisQuellen'
 
-/* Ausschliesslich die Routentabelle. Das Layout ist Elternroute mit <Outlet />,
+/* Ausschliesslich die Routentabelle. Hash-Routing (D-036): die Adresse einer Seite ist
+   …/#/dynamischer-strompreis/uebersicht, nicht …/dynamischer-strompreis/uebersicht; API-Aufrufe
+   gehen relativ an …/api/…. Als Pfad geoeffnete Seiten leitet deepLink.ts um — neue erste
+   Pfadsegmente dort in ROUTE_ROOTS nachtragen. Das Layout ist Elternroute mit <Outlet />,
    damit Navigation und Kopfzeile beim Seitenwechsel nicht neu montiert werden.
 
    Energy Pilot und Dynamischer Strompreis sind in Unterseiten aufgeteilt; ihre

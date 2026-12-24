@@ -184,7 +184,8 @@ def test_analysis_figures():
     # kommen 4,232 kWh je Stunde nutzbar an: 1,09 h → 5 Viertelstunden.
     assert figures["ladebedarf_kwh"] == pytest.approx(4.6)
     assert figures["ladeblock_slots"] == 5 and figures["ladeblock_h"] == 1.25
-    assert figures["guenstigstes_fenster_reichweite"]["von"] == "12.10.2026 20:00"
+    # Um 20:05 ist der Slot 20:00–20:15 angebrochen: das Fenster beginnt mit dem nächsten vollen Slot.
+    assert figures["guenstigstes_fenster_reichweite"]["von"] == "12.10.2026 20:15"
     assert figures["fenster_frist"] == "reichweite"
     assert figures["horizont_reicht"] is True
     assert figures["preis_rang_jetzt_prozent"] == 0.0
@@ -219,7 +220,7 @@ def test_publisher_adds_p5_sensors():
     assert reach_state == "3.75" and reach_attrs["nutzbar_kwh"] == 3.7
     assert reach_attrs["unit_of_measurement"] == "h" and reach_attrs["state_class"] == "measurement"
     assert reach_attrs["vorsichtig_h"] < 3.75 < reach_attrs["zuversichtlich_h"]
-    assert states["sensor.ems_dyn_preisfenster"][1]["von"] == "2026-10-12T20:00:00+02:00"
+    assert states["sensor.ems_dyn_preisfenster"][1]["von"] == "2026-10-12T20:15:00+02:00"
     assert states["sensor.ems_dyn_netzladen"] == ("zulaessig", states["sensor.ems_dyn_netzladen"][1])
     assert states["sensor.ems_dyn_netzladen"][1]["je_speicher"] == {"acspeicher1": True, "e3dc_speicher": False}
     assert len(build_states({"aktiv": True, "preis": {}, "pv": {}})) == 2

@@ -316,7 +316,7 @@ Letzte Auswertung des Preis- und Prognosemoduls (D-065), Takt 60 s. Reine Anzeig
   - `kennzahlen`: `{reichweite_h, pv_im_fenster_kwh, defizit_bis_pv_kwh, naechster_ueberschuss_ab(_iso),
     ladebedarf_kwh, ladeblock_slots, ladeblock_h, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt,
     fenster_frist, fenster_frist_bis(_iso), horizont_reicht, preis_rang_jetzt_prozent}`; ein Fenster ist
-    `{von, bis, von_iso, bis_iso, slots, preis_mittel}`. `ladebedarf_kwh` = Netzbezug bis zum
+    `{von, bis, von_iso, bis_iso, slots, preis_mittel}` und beginnt mit einem noch nicht angefangenen Slot. `ladebedarf_kwh` = Netzbezug bis zum
     PV-Überschuss, höchstens die freie Kapazität, als nutzbare Energie. Die Blocklänge rechnet mit
     Lade- und Entladeverlust (Ladeleistung × η_Laden × η_Entladen) und ist nie kürzer als der Bedarf;
     sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt. `fenster_frist`: `reichweite` (Block vor dem Leerlaufen),

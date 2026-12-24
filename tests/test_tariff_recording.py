@@ -172,3 +172,15 @@ def test_charge_block_covers_need_after_losses():
 def test_damping_never_keeps_a_block_that_is_too_short():
     # Vorher 9 Slots, der Bedarf steigt auf 9,9 Slots: sofort 10, nie zu kurz.
     assert block_slots(9.9 * 0.25, 0.25, 9 * 0.25) == 10
+
+
+@pytest.mark.parametrize("soc", [10.0, 50.0])
+def test_charge_window_counts_only_remaining_time(soc):
+    """Ein angebrochener Preisslot zählt nicht voll: Um 20:05 bleiben vom Slot 20:00–20:15 nur 10 min."""
+    figures = _status(NOW, _load(NOW), _cycle(soc))["kennzahlen"]
+    usable_per_input = 0.92 * 0.92
+    for key in ("guenstigstes_fenster_reichweite", "guenstigstes_fenster_gesamt"):
+        window = figures[key]
+        start = max(datetime.fromisoformat(window["von_iso"]), NOW)
+        hours = (datetime.fromisoformat(window["bis_iso"]) - start).total_seconds() / 3600
+        assert hours * 5.0 * usable_per_input >= figures["ladebedarf_kwh"] - 1e-9, (key, window["von"])
