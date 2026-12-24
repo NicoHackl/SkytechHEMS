@@ -233,3 +233,32 @@ def test_charge_block_uses_unrounded_deficit():
     window = figures["guenstigstes_fenster_reichweite"]
     assert window is not None and (window["von"], window["bis"]) == ("13.10.2026 09:45", "13.10.2026 10:00")
     assert figures["ladeblock_slots"] == 1
+
+
+def _mixed_cycle(ac_soc, e3dc_soc):
+    """AC-Speicher ladbar (5 kW), E3DC 10 kWh mit 0 W Ladeleistung (Ladesperre)."""
+    cycle = _cycle(ac_soc)
+    cycle["devices"][1].update({"capacity_kwh": 10.0, "soc_prozent": e3dc_soc, "soc_min_prozent": 10.0,
+                                "soc_max_prozent": 100.0, "max_ladeleistung_w": 0})
+    return cycle
+
+
+def test_locked_battery_does_not_count_for_charging():
+    """Voller ladbarer und leerer gesperrter Speicher: niemand kann Energie aufnehmen, also kein Fenster."""
+    status = _status(NOW, _load(NOW), _mixed_cycle(100.0, 0.0))
+    assert [b["gueltig"] for b in status["speicher"]["je_speicher"]] == [True, True]
+    figures = status["kennzahlen"]
+    assert figures["guenstigstes_fenster_reichweite"] is None
+    assert figures["guenstigstes_fenster_gesamt"] is None
+    assert figures["ladebedarf_kwh"] == 0.0 and figures["ladeenergie_netz_kwh"] == 0.0
+    assert figures["fenster_grund"] == "Kein ladbarer Speicher kann Energie aufnehmen"
+    assert _sensors(status)[WINDOW_ENTITY_ID][0] == "unavailable"
+
+
+def test_mixed_batteries_charge_only_the_chargeable_one():
+    """Leerer ladbarer (10 % = Boden) und leerer gesperrter Speicher: Bedarf höchstens 8,28 kWh, nicht 16,56."""
+    figures = _status(NOW, _load(NOW), _mixed_cycle(10.0, 0.0))["kennzahlen"]
+    assert figures["ladebedarf_kwh"] == pytest.approx(8.28)
+    # Keine Reserve des gesperrten Speichers: nur der Bedarf durch beide Verluste des AC-Speichers.
+    assert figures["ladeenergie_netz_kwh"] == pytest.approx(8.28 / 0.8464, abs=0.01)
+    assert figures["ladeblock_slots"] == 8

@@ -18,7 +18,8 @@ nichts und fließt in keine Regelentscheidung ein.
   Reserve bis zum Entladeboden, falls der SoC darunter liegt. Sie wird nie
   kürzer als der Bedarf; sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt –
   sonst springt das Fenster im Minutentakt. Passt die gedämpfte Länge nicht mehr vor die
-  Frist, zählt die tatsächlich nötige. Ohne Ladeleistung (0 W) gibt es kein Fenster.
+  Frist, zählt die tatsächlich nötige. Freiraum, Reserve und Leistung zählen nur Speicher mit
+  Ladeleistung (0 W = Ladesperre); kann keiner etwas aufnehmen, gibt es kein Fenster.
 * **Netzladen zulässig** = Freigabe UND (Manuell ODER PV zu wenig); je Speicher
   zusätzlich dessen Schalter. „PV zu wenig“ ist bis zur Entscheidung über die
   Steuerungslogik immer unbekannt und damit falsch (Plan E-18).
@@ -345,18 +346,28 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
         # Bedarf: Netzbezug bis zum PV-Überschuss, höchstens was in den Speicher passt – beides als
         # nutzbare Energie. Die Ladeleistung wirkt am Eingang: je kWh aus dem Netz kommen nach Lade-
         # und Entladeverlust nur `eta_in` kWh nutzbar wieder heraus.
-        needed_kwh = min(median.deficit_after_kwh, max(usable_max - usable, 0.0))
-        chargeable = charge_kw > 0 and eta_in > 0
+        # Laden können nur Speicher mit Ladeleistung; 0 W ist eine zulässige Ladesperre. Freiraum,
+        # Reserve, Wirkungsgrad und Leistung des Ladefensters zählen deshalb nur diese Speicher.
+        chargers = [b for b in valid_batteries if b.charge_kw > 0 and b.eta_charge > 0 and b.eta_discharge > 0]
+        chargeable = bool(chargers)
+        free_kwh = sum(max(b.usable_max_kwh - b.usable_kwh, 0.0) for b in chargers)
+        needed_kwh = min(median.deficit_after_kwh, free_kwh)
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
-        # Netzenergie: der nutzbare Bedarf durch beide Verluste, dazu unter dem Entladeboden die Reserve,
-        # die erst wieder aufgefüllt werden muss, bevor nutzbare Energie entsteht (nur Ladeverlust).
-        reserve_kwh = sum(max(b.soc_min - b.soc, 0.0) / 100 * b.capacity_kwh / b.eta_charge
-                          for b in valid_batteries if b.eta_charge > 0)
-        grid_kwh = needed_kwh / eta_in + reserve_kwh if chargeable else None
-        hours_needed = (grid_kwh / charge_kw) if grid_kwh is not None else None
+        grid_kwh: Optional[float] = None
+        if chargeable:
+            charger_capacity = sum(b.capacity_kwh for b in chargers)
+            eta_charge_in = sum(b.eta_charge * b.eta_discharge * b.capacity_kwh for b in chargers) / charger_capacity
+            # Netzenergie: der nutzbare Bedarf durch beide Verluste, dazu unter dem Entladeboden die Reserve,
+            # die erst wieder aufgefüllt werden muss, bevor nutzbare Energie entsteht (nur Ladeverlust).
+            reserve_kwh = sum(max(b.soc_min - b.soc, 0.0) / 100 * b.capacity_kwh / b.eta_charge for b in chargers)
+            grid_kwh = needed_kwh / eta_charge_in + reserve_kwh
+        # Nichts aufzunehmen (ladbare Speicher voll): kein Fenster für Energie, die niemand speichern kann.
+        can_charge = grid_kwh is not None and grid_kwh > 1e-9
+        charger_kw = sum(b.charge_kw for b in chargers)
+        hours_needed = (grid_kwh / charger_kw) if can_charge and grid_kwh is not None else None
         # Ein Fenster beginnt erst mit einem vollen Slot: vom laufenden ist ein Teil schon vorbei,
         # der Block lieferte sonst weniger als den Bedarf.
-        ahead = [slot for slot in coming if slot.start >= now] if chargeable else []
+        ahead = [slot for slot in coming if slot.start >= now] if can_charge else []
         # Zuerst die gedämpfte Länge; passt sie nicht, die tatsächlich nötige (kürzere) Länge.
         damped = block_slots(hours_needed, raster_h, previous_block_h)
         lengths = list(dict.fromkeys((damped, block_slots(hours_needed, raster_h, None))))
@@ -382,15 +393,16 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
             "naechster_ueberschuss_ab": _text(surplus), "naechster_ueberschuss_ab_iso": _iso(surplus),
             "ladebedarf_kwh": round(needed_kwh, 2),
             "ladeenergie_netz_kwh": round(grid_kwh, 2) if grid_kwh is not None else None,
-            "ladeblock_slots": block if chargeable else None,
-            "ladeblock_h": round(block * raster_h, 4) if chargeable else None,
+            "ladeblock_slots": block if can_charge else None,
+            "ladeblock_h": round(block * raster_h, 4) if can_charge else None,
             "guenstigstes_fenster_reichweite": window,
             "guenstigstes_fenster_gesamt": cheapest_block(ahead, block, None) if ahead else None,
             # Ohne Ladeleistung (0 W ist eine zulässige Ladesperre) gibt es kein realisierbares Fenster.
-            "fenster_grund": None if chargeable else "Keine Ladeleistung verfügbar",
-            "fenster_frist": basis if chargeable else None,
-            "fenster_frist_bis": _text(deadline) if chargeable else None,
-            "fenster_frist_bis_iso": _iso(deadline) if chargeable else None,
+            "fenster_grund": (None if can_charge else "Keine Ladeleistung verfügbar" if not chargeable
+                              else "Kein ladbarer Speicher kann Energie aufnehmen"),
+            "fenster_frist": basis if can_charge else None,
+            "fenster_frist_bis": _text(deadline) if can_charge else None,
+            "fenster_frist_bis_iso": _iso(deadline) if can_charge else None,
             "horizont_reicht": bool(coming and coming[-1].end >= deadline),
         }
     if coming and price is not None and price.current is not None:

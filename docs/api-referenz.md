@@ -321,9 +321,10 @@ Letzte Auswertung des Preis- und Prognosemoduls (D-065), Takt 60 s. Reine Anzeig
     plus die Reserve bis zum Entladeboden, falls der SoC darunter liegt (/ η_Laden). Die Blocklänge
     ist diese Netzenergie geteilt durch die Ladeleistung (aus ungerundeten Werten) und nie kürzer als der Bedarf;
     sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt. Passt die gedämpfte Länge nicht mehr vor
-    die Frist, wird die tatsächlich nötige Länge gesucht. Ohne Ladeleistung (Summe 0 W, zulässige
-    Ladesperre) gibt es keine Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und `fenster_frist*`
-    sind `null`. `fenster_frist`: `reichweite` (Block vor dem Leerlaufen),
+    die Frist, wird die tatsächlich nötige Länge gesucht. Freiraum, Reserve, Wirkungsgrad und Leistung
+    zählen nur Speicher mit Ladeleistung (0 W ist eine zulässige Ladesperre). Hat keiner Ladeleistung oder
+    kann keiner etwas aufnehmen, gibt es keine Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und
+    `fenster_frist*` sind `null`. `fenster_frist`: `reichweite` (Block vor dem Leerlaufen),
     `pv_ueberschuss` (Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum nächsten
     PV-Überschuss) oder `horizont` (bis zum Ende der Prognose). `horizont_reicht` bezieht sich auf
     diese Frist.
