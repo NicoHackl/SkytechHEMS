@@ -316,14 +316,18 @@ Letzte Auswertung des Preis- und Prognosemoduls (D-065), Takt 60 s. Reine Anzeig
   - `kennzahlen`: `{reichweite_h, pv_im_fenster_kwh, defizit_bis_pv_kwh, naechster_ueberschuss_ab(_iso),
     ladebedarf_kwh, ladeenergie_netz_kwh, ladeblock_slots, ladeblock_h, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt,
     fenster_grund, fenster_frist, fenster_frist_bis(_iso), horizont_reicht, preis_rang_jetzt_prozent}`; ein Fenster ist
-    `{von, bis, von_iso, bis_iso, slots, preis_mittel}` und beginnt mit einem noch nicht angefangenen Slot. `ladebedarf_kwh` = Netzbezug bis zum
-    PV-Überschuss, höchstens die freie Kapazität, als nutzbare Energie. `ladeenergie_netz_kwh` = Bedarf / (η_Laden × η_Entladen)
-    plus die Reserve bis zum Entladeboden, falls der SoC darunter liegt (/ η_Laden). Die Blocklänge
-    ist diese Netzenergie geteilt durch die Ladeleistung (aus ungerundeten Werten) und nie kürzer als der Bedarf;
-    sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt. Passt die gedämpfte Länge nicht mehr vor
-    die Frist, wird die tatsächlich nötige Länge gesucht. Freiraum, Reserve, Wirkungsgrad und Leistung
-    zählen nur Speicher mit Ladeleistung (0 W ist eine zulässige Ladesperre). Hat keiner Ladeleistung oder
-    kann keiner etwas aufnehmen, gibt es keine Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und
+    `{von, bis, von_iso, bis_iso, slots, preis_mittel}` und beginnt mit einem noch nicht angefangenen Slot. Geladen wird nur
+    von Speichern mit statischer Ladeleistung über 0 W und ohne wirksame Sperre laut Zyklusstatus
+    (`lade_limit_w` 0 oder `lade_blockiert_grund` Freigabe, Laden gesperrt, Gerätesperre, Betriebsart,
+    WR-Grenze, SoC-Sperre, Ladestufe). Jeder lädt mit seiner eigenen Leistung, gesenkt durch die aktiven
+    Ladestufen ab ihrer SoC-Schwelle, bis `soc_max` oder bis zu einer Stufe mit 0 W; unter dem
+    Entladeboden entsteht erst ab dem Boden nutzbare Energie. `ladebedarf_kwh` = Netzbezug bis zum
+    PV-Überschuss, höchstens was diese Speicher nutzbar aufnehmen können. Die Blocklänge ist die kürzeste
+    Zeit, in der alle gleichzeitig zusammen diesen Bedarf liefern (aus ungerundeten Werten, nach oben auf
+    Slots); `ladeenergie_netz_kwh` ist die Netzenergie dafür. Sinkt der Bedarf, bleibt die Länge, bis er
+    anderthalb Slots darunter liegt; passt die gedämpfte Länge nicht mehr vor die Frist, wird die
+    tatsächlich nötige gesucht. Hat keiner Ladeleistung oder kann keiner etwas aufnehmen, gibt es keine
+    Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und
     `fenster_frist*` sind `null`. `fenster_frist`: `reichweite` (Block vor dem Leerlaufen),
     `pv_ueberschuss` (Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum nächsten
     PV-Überschuss) oder `horizont` (bis zum Ende der Prognose). `horizont_reicht` bezieht sich auf

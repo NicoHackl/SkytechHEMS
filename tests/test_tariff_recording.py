@@ -262,3 +262,76 @@ def test_mixed_batteries_charge_only_the_chargeable_one():
     # Keine Reserve des gesperrten Speichers: nur der Bedarf durch beide Verluste des AC-Speichers.
     assert figures["ladeenergie_netz_kwh"] == pytest.approx(8.28 / 0.8464, abs=0.01)
     assert figures["ladeblock_slots"] == 8
+
+
+# ---------------------------------------------------------------------------
+# Mehrere Speicher: jeder lädt mit seiner eigenen Leistung bis zu seiner eigenen Grenze
+# ---------------------------------------------------------------------------
+
+def _two(ac, e3dc):
+    """AC-Speicher und E3DC, je 10 kWh, Boden 10 %, Wirkungsgrade 92 %; Felder wie im Zyklusstatus."""
+    cycle = copy.deepcopy(CYCLE)
+    base = {"soc_min_prozent": 10.0, "soc_max_prozent": 100.0, "capacity_kwh": 10.0, "sensoren_gueltig": True,
+            "lade_blockiert_grund": None, "ladestufen": []}
+    cycle["devices"][0].update({**base, **ac})
+    cycle["devices"][1].update({**base, **e3dc})
+    return cycle
+
+
+def _usable_gain(soc, kw, hours, soc_min=10.0, soc_max=100.0, capacity=10.0, stages=()):
+    """Unabhängige Nachrechnung: nutzbare Energie nach `hours` Laden, Stufen als (Schwelle, max_kW)."""
+    gained_soc, t = soc, 0.0
+    step = 1e-4
+    while t < hours and gained_soc < soc_max:
+        limit = min([kw] + [max_kw for threshold, max_kw in stages if gained_soc >= threshold])
+        if limit <= 0:
+            break
+        gained_soc += limit * 0.92 * step / capacity * 100
+        t += step
+    gained_soc = min(gained_soc, soc_max)
+    return (max(gained_soc - soc_min, 0) - max(soc - soc_min, 0)) / 100 * capacity * 0.92
+
+
+def test_two_batteries_each_charge_with_own_power():
+    """5 kW und 1 kW, beide am Boden, 2 kW Last: Bedarf 16,56 kWh. Der langsame braucht allein 9,78 h."""
+    cycle = _two({"soc_prozent": 10.0, "max_ladeleistung_w": 5000, "lade_limit_w": 5000},
+                 {"soc_prozent": 10.0, "max_ladeleistung_w": 1000, "lade_limit_w": 1000})
+    figures = _status(NOW, _load(NOW, 2000.0), cycle)["kennzahlen"]
+    assert figures["ladebedarf_kwh"] == pytest.approx(16.56)
+    hours = figures["ladeblock_h"]
+    assert hours >= 8.28 / (1.0 * 0.92 * 0.92)
+    assert _usable_gain(10.0, 5.0, hours) + _usable_gain(10.0, 1.0, hours) >= 16.56 - 1e-6
+
+
+def test_full_battery_does_not_shorten_the_block():
+    """Voller Speicher mit 5 kW konfiguriert, leerer mit 1 kW: nur der leere lädt."""
+    cycle = _two({"soc_prozent": 100.0, "max_ladeleistung_w": 5000, "lade_limit_w": 0,
+                  "lade_blockiert_grund": "soc_max"},
+                 {"soc_prozent": 10.0, "max_ladeleistung_w": 1000, "lade_limit_w": 1000})
+    figures = _status(NOW, _load(NOW, 2000.0), cycle)["kennzahlen"]
+    assert figures["ladebedarf_kwh"] == pytest.approx(8.28)
+    assert figures["ladeblock_h"] * 1.0 * 0.92 * 0.92 >= 8.28 - 1e-6
+
+
+@pytest.mark.parametrize("grund", ["laden_gesperrt", "soc_max", "ladestufe", "geraet_laden_gesperrt"])
+def test_effective_charge_lock_blocks_window(grund):
+    """Statische Leistung positiv, aber Ladefreigabe aus, SoC-Sperre oder Ladestufe 0 W: kein Fenster."""
+    cycle = _two({"soc_prozent": 10.0, "max_ladeleistung_w": 5000, "lade_limit_w": 0, "lade_blockiert_grund": grund},
+                 {"soc_prozent": 100.0, "max_ladeleistung_w": 5000, "lade_limit_w": 0,
+                  "lade_blockiert_grund": "soc_max"})
+    figures = _status(NOW, _load(NOW), cycle)["kennzahlen"]
+    assert figures["guenstigstes_fenster_reichweite"] is None and figures["guenstigstes_fenster_gesamt"] is None
+    assert figures["fenster_grund"] == "Keine Ladeleistung verfügbar"
+
+
+def test_charge_stages_limit_power_and_ceiling():
+    """Ladestufen ab 50 % auf 1 kW und ab 80 % auf 0 W: Bedarf höchstens bis 80 %, ab 50 % langsamer."""
+    stages = [{"n": 1, "aktiv": True, "soc_prozent": 50.0, "max_w": 1000.0},
+              {"n": 2, "aktiv": True, "soc_prozent": 80.0, "max_w": 0.0}]
+    cycle = _two({"soc_prozent": 10.0, "max_ladeleistung_w": 5000, "lade_limit_w": 5000, "ladestufen": stages},
+                 {"soc_prozent": 100.0, "max_ladeleistung_w": 5000, "lade_limit_w": 0,
+                  "lade_blockiert_grund": "soc_max"})
+    figures = _status(NOW, _load(NOW, 2000.0), cycle)["kennzahlen"]
+    assert figures["ladebedarf_kwh"] == pytest.approx(0.7 * 10 * 0.92)
+    hours = figures["ladeblock_h"]
+    assert _usable_gain(10.0, 5.0, hours, stages=((50.0, 1.0), (80.0, 0.0))) >= figures["ladebedarf_kwh"] - 1e-6
