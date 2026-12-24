@@ -305,13 +305,33 @@ Letzte Auswertung des Preis- und Prognosemoduls (D-065), Takt 60 s. Reine Anzeig
   grundlast_bis, grundlast_grund}`. Das Passwort steht nie darin.
 - Ab P5, reine Anzeige:
   - `verbrauch`: `{gueltig, grund, methode, historie_tage, erstellt, bis_ende_morgen_kwh,
-    naechste_24h_kwh, naechste_24h_p10_kwh, naechste_24h_p90_kwh, aktuell_w}`.
+    naechste_24h_kwh, naechste_24h_p10_kwh, naechste_24h_p90_kwh, aktuell_w, rest_heute_kwh,
+    morgen_kwh, morgen_p10_kwh, morgen_p90_kwh}`. `rest_heute_kwh` und `morgen_*` rechnen ab der
+    Erstellung der Prognose statt ab jetzt; `morgen_*` ist `null`, solange der morgige Tag nicht
+    ganz im Horizont liegt.
   - `speicher`: `{grund, nutzbar_kwh, nutzbar_max_kwh, je_speicher: [{name, label, gueltig, grund,
     soc_prozent, nutzbar_kwh, ladeleistung_kw}], median, vorsichtig, zuversichtlich}`; jede Reichweite
-    als `{bis, bis_iso, ueber_horizont, horizont_bis, horizont_bis_iso}`.
+    als `{bis, bis_iso, ueber_horizont, horizont_bis, horizont_bis_iso, stunden}` (`stunden` ab jetzt,
+    über den Horizont hinaus bis zum Horizontende).
   - `kennzahlen`: `{reichweite_h, pv_im_fenster_kwh, defizit_bis_pv_kwh, naechster_ueberschuss_ab(_iso),
-    ladeblock_slots, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt, horizont_reicht,
-    preis_rang_jetzt_prozent}`; ein Fenster ist `{von, bis, von_iso, bis_iso, slots, preis_mittel}`.
+    ladebedarf_kwh, ladeenergie_netz_kwh, ladeblock_slots, ladeblock_h, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt,
+    fenster_grund, fenster_frist, fenster_frist_bis(_iso), horizont_reicht, preis_rang_jetzt_prozent}`; ein Fenster ist
+    `{von, bis, von_iso, bis_iso, slots, preis_mittel}` und beginnt mit einem noch nicht angefangenen Slot. Geladen wird nur
+    von Speichern mit statischer Ladeleistung über 0 W und ohne wirksame Sperre laut Zyklusstatus
+    (`lade_limit_w` 0 oder `lade_blockiert_grund` Freigabe, Laden gesperrt, Gerätesperre, Betriebsart,
+    WR-Grenze, SoC-Sperre, Ladestufe). Jeder lädt mit seiner eigenen Leistung, gesenkt durch die aktiven
+    Ladestufen ab ihrer SoC-Schwelle, bis `soc_max` oder bis zu einer Stufe mit 0 W; unter dem
+    Entladeboden entsteht erst ab dem Boden nutzbare Energie. `ladebedarf_kwh` = Netzbezug bis zum
+    PV-Überschuss, höchstens was diese Speicher nutzbar aufnehmen können. Die Blocklänge ist die kürzeste
+    Zeit, in der alle gleichzeitig zusammen diesen Bedarf liefern (aus ungerundeten Werten, nach oben auf
+    Slots); `ladeenergie_netz_kwh` ist die Netzenergie dafür. Sinkt der Bedarf, bleibt die Länge, bis er
+    anderthalb Slots darunter liegt; passt die gedämpfte Länge nicht mehr vor die Frist, wird die
+    tatsächlich nötige gesucht. Hat keiner Ladeleistung oder kann keiner etwas aufnehmen, gibt es keine
+    Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und
+    `fenster_frist*` sind `null`. `fenster_frist`: `reichweite` (Block vor dem Leerlaufen),
+    `pv_ueberschuss` (Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum nächsten
+    PV-Überschuss) oder `horizont` (bis zum Ende der Prognose). `horizont_reicht` bezieht sich auf
+    diese Frist.
   - `netzladen`: `{zulaessig, grund, freigabe, freigabe_vorhanden, freigabe_entity, manuell,
     manuell_vorhanden, manuell_entity, pv_zu_wenig, je_speicher: [{name, label, entity, erlaubt,
     vorhanden, zulaessig}]}`. `pv_zu_wenig` bleibt `null`, bis die Steuerungslogik feststeht.

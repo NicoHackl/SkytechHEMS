@@ -105,6 +105,12 @@ function reachText(reach: TariffStorage['median']): string {
   return reach.ueber_horizont ? `über ${reach.horizont_bis ?? 'den Horizont'} hinaus` : (reach.bis ?? '–')
 }
 
+function windowLabel(figures: TariffFigures): string {
+  if (figures.fenster_frist === 'pv_ueberschuss') return `Günstigstes Fenster bis zum PV-Überschuss (${figures.fenster_frist_bis ?? '–'})`
+  if (figures.fenster_frist === 'horizont') return 'Günstigstes Fenster bis zum Ende der Prognose'
+  return 'Günstigstes Fenster in der Reichweite'
+}
+
 function ReachCard({ load, storage, figures }: { load: TariffLoad; storage: TariffStorage; figures: TariffFigures }) {
   return (
     <section className="card">
@@ -121,7 +127,13 @@ function ReachCard({ load, storage, figures }: { load: TariffLoad; storage: Tari
         </p>
         {load.gueltig ? (
           <>
-            <KeyValue label="Verbrauch bis Ende morgen" value={formatKwh(load.bis_ende_morgen_kwh ?? null)} />
+            <KeyValue label="Verbrauch Rest heute" value={formatKwh(load.rest_heute_kwh ?? null)} />
+            <KeyValue
+              label="Verbrauch morgen"
+              value={load.morgen_kwh == null ? 'noch nicht berechnet'
+                : `${formatKwh(load.morgen_kwh)} (Band ${formatKwh(load.morgen_p10_kwh ?? null)}`
+                  + ` bis ${formatKwh(load.morgen_p90_kwh ?? null)})`}
+            />
             <KeyValue
               label="Nächste 24 h"
               value={`${formatKwh(load.naechste_24h_kwh ?? null)} (Band ${formatKwh(load.naechste_24h_p10_kwh ?? null)}`
@@ -156,10 +168,21 @@ function ReachCard({ load, storage, figures }: { load: TariffLoad; storage: Tari
             <KeyValue label="PV bis zur Reichweite" value={formatKwh(figures.pv_im_fenster_kwh ?? null)} />
             <KeyValue label="Netzbezug danach bis zum PV-Überschuss" value={formatKwh(figures.defizit_bis_pv_kwh ?? null)} />
             <KeyValue label="Nächster PV-Überschuss" value={figures.naechster_ueberschuss_ab ?? 'nicht im Horizont'} />
-            <KeyValue label="Günstigstes Fenster in der Reichweite" value={windowText(figures.guenstigstes_fenster_reichweite)} />
-            <KeyValue label="Günstigstes Fenster gesamt" value={windowText(figures.guenstigstes_fenster_gesamt)} />
             <KeyValue
-              label="Preise reichen bis Reichweitenende"
+              label="Ladebedarf"
+              value={figures.ladeenergie_netz_kwh == null ? formatKwh(figures.ladebedarf_kwh ?? null)
+                : `${formatKwh(figures.ladebedarf_kwh ?? null)} (aus dem Netz ${formatKwh(figures.ladeenergie_netz_kwh)})`}
+            />
+            {figures.fenster_grund ? (
+              <KeyValue label="Günstigstes Ladefenster" value={figures.fenster_grund} tone="warn" />
+            ) : (
+              <>
+                <KeyValue label={windowLabel(figures)} value={windowText(figures.guenstigstes_fenster_reichweite)} />
+                <KeyValue label="Günstigstes Fenster gesamt" value={windowText(figures.guenstigstes_fenster_gesamt)} />
+              </>
+            )}
+            <KeyValue
+              label="Preise reichen bis zur Frist"
               value={figures.horizont_reicht ? 'ja' : 'nein'}
               tone={figures.horizont_reicht ? 'ok' : 'warn'}
             />

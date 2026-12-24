@@ -28,14 +28,14 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from insight_client import InsightClient, InsightError, InsightSettings
 from tariff import load_forecast
 from tariff.analysis import FREIGABE_ENTITY, MANUELL_ENTITY, battery_switch_entity
 from tariff.load_forecast import LoadForecast
-from tariff.price_source import PriceCurve, format_berlin
+from tariff.price_source import BERLIN, PriceCurve, format_berlin
 from tariff.pv_source import PvCurve
 
 log = logging.getLogger(__name__)
@@ -365,6 +365,7 @@ class InsightSync:
         self.load_reason: Optional[str] = ("Ohne Data Insight keine Verbrauchsprognose"
                                            if not self.status.konfiguriert else "Noch keine Prognose")
         self._last_load_run: Optional[float] = None
+        self._last_load_day: Optional[date] = None
         self._last_analysis_run: Optional[float] = None
         self._runs_this_tick = False
         self._last_series_minute: Optional[datetime] = None
@@ -575,7 +576,10 @@ class InsightSync:
     # ------------------------------------------------------------------
 
     async def _refresh_load_forecast(self, now: datetime) -> None:
-        if self._last_load_run is not None and self._clock() - self._last_load_run < LOAD_RUN_INTERVAL_S:
+        # Stündlich und zusätzlich zum Berliner Tageswechsel, damit „morgen“ sofort voll im Horizont liegt.
+        day = now.astimezone(BERLIN).date()
+        if (self._last_load_run is not None and self._clock() - self._last_load_run < LOAD_RUN_INTERVAL_S
+                and day == self._last_load_day):
             return
         assert self.client is not None
         values = await self.client.role_values([GRUNDLAST_ROLE], now - load_forecast.HISTORY, now)
@@ -583,7 +587,7 @@ class InsightSync:
                    if value.mean is not None and value.coverage_s >= MIN_SLOT_COVERAGE}
         result = load_forecast.forecast(history, now)
         self.load_forecast, self.load_reason = result, result.reason
-        self._last_load_run = self._clock()
+        self._last_load_run, self._last_load_day = self._clock(), day
         if not result.valid:
             return
         await self.client.write_run(

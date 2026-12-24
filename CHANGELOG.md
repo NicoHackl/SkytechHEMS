@@ -8,6 +8,21 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Geändert — 24.12.2026 (Aufzeichnung der Prognose-Sensoren, Ladefenster bei leerem Speicher)
+
+- `sensor.ems_dyn_verbrauch_prognose` zeigt jetzt den Verbrauch für den Rest von heute, dazu „morgen“ mit Band als Attribute. Der Wert ändert sich nur noch mit einer neuen Prognose (stündlich) und zum Tageswechsel. Bisher schrieb der Sensor jede Minute einen neuen Wert (rund 7 100 Einträge je Woche).
+- `sensor.ems_dyn_speicher_reichweite` zeigt die Reichweite jetzt in Stunden und lässt sich als Kurve darstellen. Er zappelt nicht mehr an der Rundungsgrenze und läuft bei leerem Speicher nicht mehr mit der Uhr mit (dann `0`). Vorsichtige und zuversichtliche Reichweite stehen ebenfalls in Stunden in den Attributen.
+- Das günstigste Ladefenster gibt es jetzt auch bei leerem Speicher: Die Frist reicht dann bis zum nächsten PV-Überschuss bzw. bis zum Ende der Prognose (Attribut `frist`). Bisher war `sensor.ems_dyn_preisfenster` genau in diesem Fall nicht verfügbar.
+- Die Blocklänge des Ladefensters deckt höchstens die freie Kapazität der Speicher und rechnet jetzt mit Lade- und Entladeverlust; bisher war sie dadurch zu kurz (z. B. 7 statt 8 Viertelstunden für einen leeren Speicher). Sie ist nie kürzer als der Bedarf und wird erst kürzer, wenn der Bedarf anderthalb Slots darunter liegt. Dadurch springt das Fenster nicht mehr im Minutentakt.
+- Liegt der SoC unter dem Entladeboden, rechnet die Blocklänge die Energie zum Wiederauffüllen der Reserve mit ein; bisher war der Block dann zu kurz (bei 0 % statt 10 % SoC 8 statt 9 Viertelstunden). Sie rechnet außerdem mit dem ungerundeten Bedarf, damit ein knapp ausreichender Slot nicht durch Rundung wegfällt. Die Übersicht zeigt zusätzlich die Energie aus dem Netz.
+- Ist bei allen Speichern die Ladeleistung 0 W (Ladesperre), gibt es kein Ladefenster; Sensor und Oberfläche nennen „Keine Ladeleistung verfügbar“.
+- Die Blocklänge des Ladefensters rechnet jeden Speicher mit seiner eigenen Ladeleistung samt Ladestufen bis zu seiner eigenen Grenze. Bisher galt die Summe aller Leistungen für den ganzen Block; bei 5 kW und 1 kW kamen so 3,5 statt 10 Stunden heraus, und ein voller Speicher verkürzte den Block. Ladegesperrte Speicher (Ladefreigabe aus, SoC-Sperre, Ladestufe 0 W, Gerätesperre) zählen nach der tatsächlich zulässigen Leistung aus dem Regelzyklus nicht mehr mit.
+- Freiraum, Reserve und Wirkungsgrad des Ladefensters zählen nur Speicher, die laden können. Ein ladegesperrter Speicher (0 W) erzeugt damit keinen Ladebedarf mehr; ist der ladbare voll, gibt es kein Fenster („Kein ladbarer Speicher kann Energie aufnehmen“).
+- Passt die gedämpfte Blocklänge nicht mehr vor die Frist, wird die tatsächlich nötige Länge gesucht. Ein knapp ausreichendes Fenster kurz vor dem PV-Überschuss geht dadurch nicht mehr verloren.
+- Das Ladefenster beginnt erst mit einem noch nicht angefangenen Preisslot. Bisher zählte der laufende Slot voll mit, obwohl ein Teil schon vorbei war; der Block lieferte dann weniger als den Bedarf (z. B. um 20:05 ein Fenster ab 20:00).
+- Die Seite „Dynamischer Strompreis“ zeigt Verbrauch „Rest heute“ und „morgen“, den Ladebedarf und die Frist des Ladefensters.
+- Eine Seite der Oberfläche, die als Pfad statt mit `#/` geöffnet wird (etwa `…/dynamischer-strompreis/uebersicht` im Entwicklungsserver), öffnet jetzt diese Seite statt der Status-Seite.
+
 ### Geändert — 14.12.2026 (Vorlage angebunden, D-076)
 
 - Arbeitsbranch ist jetzt `dev/dev` statt `claude/main`. Die CI prüft jeden Push mit `scripts/check.sh` und dem Frontend-Build, übernimmt grüne Stände nach `dev/main` und öffnet den Freigabe-PR nach `main`. Bei Actions-Ausfall gibt es den lokalen Fallback `scripts/ci-fallback.sh`.

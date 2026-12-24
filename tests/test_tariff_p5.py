@@ -173,14 +173,20 @@ def test_analysis_figures():
     load, storage, figures = result["verbrauch"], result["speicher"], result["kennzahlen"]
     assert load["gueltig"] and load["naechste_24h_kwh"] == pytest.approx(24.0)
     assert load["bis_ende_morgen_kwh"] == pytest.approx(27 + 55 / 60, abs=0.01)   # 20:05 bis 00:00 übermorgen
+    assert load["rest_heute_kwh"] == pytest.approx(3.92)                          # 20:05 bis 24:00
+    assert (load["morgen_kwh"], load["morgen_p10_kwh"], load["morgen_p90_kwh"]) == (24.0, 19.2, 28.8)
     assert storage["grund"] is None and storage["nutzbar_kwh"] == pytest.approx(3.68)
     assert storage["median"]["bis"] == "12.10.2026 23:45"
     assert storage["vorsichtig"]["bis_iso"] < storage["median"]["bis_iso"] < storage["zuversichtlich"]["bis_iso"]
     assert figures["reichweite_h"] == pytest.approx(3.68)
     assert figures["naechster_ueberschuss_ab"] == "13.10.2026 10:00"
-    # Defizit ~10,2 kWh bei 5 kW Ladeleistung → 9 Viertelstunden.
-    assert figures["ladeblock_slots"] == 9
-    assert figures["guenstigstes_fenster_reichweite"]["von"] == "12.10.2026 20:00"
+    # Defizit ~10,2 kWh, aber nur 4,6 kWh frei. Bei 5 kW und je 92 % Lade- und Entladewirkungsgrad
+    # kommen 4,232 kWh je Stunde nutzbar an: 1,09 h → 5 Viertelstunden.
+    assert figures["ladebedarf_kwh"] == pytest.approx(4.6)
+    assert figures["ladeblock_slots"] == 5 and figures["ladeblock_h"] == 1.25
+    # Um 20:05 ist der Slot 20:00–20:15 angebrochen: das Fenster beginnt mit dem nächsten vollen Slot.
+    assert figures["guenstigstes_fenster_reichweite"]["von"] == "12.10.2026 20:15"
+    assert figures["fenster_frist"] == "reichweite"
     assert figures["horizont_reicht"] is True
     assert figures["preis_rang_jetzt_prozent"] == 0.0
 
@@ -208,10 +214,13 @@ def test_grid_charging_permission_is_display_only_logic():
 def test_publisher_adds_p5_sensors():
     status = {"aktiv": True, "preis": {}, "pv": {}, **_analyse()}
     states = {entity: (state, attrs) for entity, state, attrs in build_states(status)}
-    assert states["sensor.ems_dyn_verbrauch_prognose"][0] == f"{status['verbrauch']['bis_ende_morgen_kwh']}"
+    load_state, load_attrs = states["sensor.ems_dyn_verbrauch_prognose"]
+    assert load_state == "3.92" and load_attrs["morgen_kwh"] == 24.0
     reach_state, reach_attrs = states["sensor.ems_dyn_speicher_reichweite"]
-    assert reach_state == "2026-10-12T21:45:00+00:00" and reach_attrs["nutzbar_kwh"] == 3.7
-    assert states["sensor.ems_dyn_preisfenster"][1]["von"] == "2026-10-12T20:00:00+02:00"
+    assert reach_state == "3.75" and reach_attrs["nutzbar_kwh"] == 3.7
+    assert reach_attrs["unit_of_measurement"] == "h" and reach_attrs["state_class"] == "measurement"
+    assert reach_attrs["vorsichtig_h"] < 3.75 < reach_attrs["zuversichtlich_h"]
+    assert states["sensor.ems_dyn_preisfenster"][1]["von"] == "2026-10-12T20:15:00+02:00"
     assert states["sensor.ems_dyn_netzladen"] == ("zulaessig", states["sensor.ems_dyn_netzladen"][1])
     assert states["sensor.ems_dyn_netzladen"][1]["je_speicher"] == {"acspeicher1": True, "e3dc_speicher": False}
     assert len(build_states({"aktiv": True, "preis": {}, "pv": {}})) == 2

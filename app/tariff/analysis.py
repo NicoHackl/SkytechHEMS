@@ -10,6 +10,18 @@ nichts und fließt in keine Regelentscheidung ein.
   (Verbrauch p90, PV p10) und zuversichtlich (Verbrauch p10, PV p90). Alle
   Speicher zählen als ein Gesamtspeicher; Laden höchstens mit der Summe ihrer
   Ladeleistungen.
+* **Ladefenster:** günstigster zusammenhängender Block aus noch nicht begonnenen Slots vor
+  dem Leerlaufen. Reicht der
+  Speicher nicht bis zu einem Block (leer oder fast leer), gilt als Frist der nächste
+  PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
+  PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust und der
+  Reserve bis zum Entladeboden, falls der SoC darunter liegt. Sie wird nie
+  kürzer als der Bedarf; sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt –
+  sonst springt das Fenster im Minutentakt. Passt die gedämpfte Länge nicht mehr vor die
+  Frist, zählt die tatsächlich nötige. Es laden nur Speicher mit Ladeleistung und ohne wirksame
+  Sperre laut Zyklusstatus, jeder mit eigener Leistung samt Ladestufen bis zu seiner Grenze; die
+  Blocklänge ist die kürzeste Zeit, in der sie zusammen den Bedarf liefern. Kann keiner etwas
+  aufnehmen, gibt es kein Fenster.
 * **Netzladen zulässig** = Freigabe UND (Manuell ODER PV zu wenig); je Speicher
   zusätzlich dessen Schalter. „PV zu wenig“ ist bis zur Entscheidung über die
   Steuerungslogik immer unbekannt und damit falsch (Plan E-18).
@@ -23,7 +35,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from tariff.load_forecast import SLOT, LoadForecast
-from tariff.price_source import PriceCurve, PriceSlot, end_of_tomorrow, format_berlin, upcoming
+from tariff.price_source import BERLIN, PriceCurve, PriceSlot, end_of_tomorrow, format_berlin, upcoming
 from tariff.pv_source import PvCurve
 
 FREIGABE_ENTITY = "input_boolean.ems_netzladen_freigabe"
@@ -33,6 +45,35 @@ DEFAULT_EFFICIENCY = 0.92
 
 def battery_switch_entity(prefix: str) -> str:
     return f"input_boolean.ems_{prefix}_netzladen_erlaubt"
+
+
+def start_of_day(now: datetime) -> datetime:
+    """Beginn des Berliner Kalendertags von `now`."""
+    day = now.astimezone(BERLIN).date()
+    return datetime(day.year, day.month, day.day, tzinfo=BERLIN)
+
+
+def end_of_today(now: datetime) -> datetime:
+    return start_of_day(start_of_day(now) + timedelta(hours=36))
+
+
+def block_slots(hours_needed: Optional[float], raster_h: float, previous_h: Optional[float]) -> int:
+    """Blocklänge in Slots, nie kürzer als der Bedarf.
+
+    Steigt der Bedarf, gilt sofort die längere Länge. Sinkt er, bleibt die vorige Länge, bis der
+    Bedarf anderthalb Slots darunter liegt – so springt der Block nicht an der Rundungsgrenze hin
+    und her.
+    """
+    if not hours_needed or raster_h <= 0:
+        return 1
+    raw = hours_needed / raster_h
+    needed = max(1, math.ceil(raw - 1e-9))
+    if previous_h:
+        previous = previous_h / raster_h
+        whole = round(previous)
+        if abs(previous - whole) < 1e-9 and whole >= needed and whole - raw < 1.5:
+            return int(whole)
+    return needed
 
 
 @dataclass(frozen=True)
@@ -49,6 +90,10 @@ class BatteryInfo:
     charge_kw: float = 0.0
     eta_charge: float = DEFAULT_EFFICIENCY
     eta_discharge: float = DEFAULT_EFFICIENCY
+    # Wirksame Ladesperre laut Zyklusstatus (Freigabe, SoC-Sperre, Ladestufe 0 W …).
+    charge_locked: bool = False
+    # Aktive Ladestufen als (SoC-Schwelle %, Grenze kW); es gilt die strengste erreichte (D-056).
+    stages: Tuple[Tuple[float, float], ...] = ()
 
     @property
     def usable_kwh(self) -> float:
@@ -86,8 +131,92 @@ def batteries_from(cycle_status: Dict[str, Any], devices: List[Dict[str, Any]]) 
             charge_kw=float(entry.get("max_ladeleistung_w") or 0.0) / 1000,
             eta_charge=float(device.get("tariff_efficiency_charge") or DEFAULT_EFFICIENCY),
             eta_discharge=float(device.get("tariff_efficiency_discharge") or DEFAULT_EFFICIENCY),
+            charge_locked=_charge_locked(entry),
+            stages=tuple((float(stage.get("soc_prozent") or 0.0), float(stage.get("max_w") or 0.0) / 1000)
+                         for stage in entry.get("ladestufen") or [] if stage.get("aktiv")),
         ))
     return result
+
+
+# Sperrgründe des Ladepfads (`lade_blockiert_grund`), die das Laden wirklich verhindern. Nicht dabei:
+# ein ungültiger Sensor (dann ist der Speicher ohnehin ungültig) und die Hausleistungsbilanz, ein
+# kurzzeitiger Messfehler der Überschussregelung.
+CHARGE_LOCKS = frozenset({"nicht_freigegeben", "geraet_laden_gesperrt", "betriebsart", "laden_gesperrt",
+                          "wr_derating", "soc_max", "ladestufe"})
+
+
+def _charge_locked(entry: Dict[str, Any]) -> bool:
+    """Wirksame Ladesperre: zulässige Ladeleistung 0 W oder ein sperrender Grund im Zyklusstatus."""
+    limit = entry.get("lade_limit_w")
+    return (limit is not None and float(limit) <= 0) or entry.get("lade_blockiert_grund") in CHARGE_LOCKS
+
+
+# ---------------------------------------------------------------------------
+# Laden je Speicher: eigene Leistung, Ladestufen, Grenze
+# ---------------------------------------------------------------------------
+
+def _charge_power_kw(battery: BatteryInfo, soc: float) -> float:
+    return min([battery.charge_kw] + [limit for threshold, limit in battery.stages if soc >= threshold])
+
+
+def _usable_at(battery: BatteryInfo, soc: float) -> float:
+    return max(soc - battery.soc_min, 0.0) / 100 * battery.capacity_kwh * battery.eta_discharge
+
+
+def charge_after(battery: BatteryInfo, hours: float) -> Tuple[float, float]:
+    """(SoC, Netzenergie kWh) nach `hours` Laden mit voller zulässiger Leistung, stückweise über die
+    Ladestufen bis `soc_max` oder bis zu einer Stufe mit 0 W."""
+    soc, left, grid = battery.soc, max(hours, 0.0), 0.0
+    bounds = sorted({threshold for threshold, _ in battery.stages if battery.soc < threshold < battery.soc_max}
+                    | {battery.soc_max})
+    for bound in bounds:
+        if soc >= bound:
+            continue
+        power = _charge_power_kw(battery, soc)
+        if power <= 0 or left <= 0:
+            break
+        segment_h = (bound - soc) / 100 * battery.capacity_kwh / (power * battery.eta_charge)
+        if left <= segment_h:
+            soc += left * power * battery.eta_charge / battery.capacity_kwh * 100
+            grid += left * power
+            left = 0.0
+            break
+        soc, grid, left = bound, grid + segment_h * power, left - segment_h
+    return soc, grid
+
+
+def charge_gain_kwh(battery: BatteryInfo, hours: float) -> float:
+    """Nutzbare Energie, die `hours` Laden dazubringt; unter dem Boden zählt erst das Auffüllen."""
+    return _usable_at(battery, charge_after(battery, hours)[0]) - battery.usable_kwh
+
+
+def charge_free_kwh(battery: BatteryInfo) -> float:
+    """Nutzbare Energie, die der Speicher noch aufnehmen kann (bis soc_max oder Stufe mit 0 W)."""
+    return charge_gain_kwh(battery, math.inf)
+
+
+def charge_hours(batteries: List[BatteryInfo], needed_kwh: float) -> Optional[float]:
+    """Kürzeste Ladezeit, in der alle Speicher gleichzeitig, jeder mit eigener Kurve, `needed_kwh`
+    nutzbar liefern. Die Suche endet am ausreichenden Rand, nie darunter."""
+    if needed_kwh <= 0:
+        return 0.0
+
+    def enough(hours: float) -> bool:
+        return sum(charge_gain_kwh(battery, hours) for battery in batteries) >= needed_kwh - 1e-9
+
+    high = 1.0
+    while not enough(high):
+        high *= 2
+        if high > 10_000:
+            return None
+    low = 0.0
+    for _ in range(60):
+        middle = (low + high) / 2
+        if enough(middle):
+            high = middle
+        else:
+            low = middle
+    return high
 
 
 def _switch(states: Dict[str, Any], entity: str) -> Tuple[bool, bool]:
@@ -166,7 +295,8 @@ def simulate(now: datetime, start_kwh: float, max_kwh: float, eta_in: float, loa
             deficit_after += net_kwh
     if not simulated:
         return None
-    return Reach(until, horizon_end, round(pv_kwh, 2), round(deficit_after, 2), next_surplus)
+    # Ungerundet: die Blocklänge rechnet damit weiter, gerundet wird erst für die Anzeige.
+    return Reach(until, horizon_end, pv_kwh, deficit_after, next_surplus)
 
 
 def first_surplus(now: datetime, load: LoadForecast, pv: Optional[PvCurve]) -> Optional[datetime]:
@@ -218,7 +348,8 @@ def _text(moment: Optional[datetime]) -> Optional[str]:
 
 def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[str, Any]],
             states: Dict[str, Any], price: Optional[PriceCurve], pv: Optional[PvCurve],
-            load: Optional[LoadForecast], load_reason: Optional[str]) -> Dict[str, Any]:
+            load: Optional[LoadForecast], load_reason: Optional[str],
+            previous_block_h: Optional[float] = None) -> Dict[str, Any]:
     """Alle Anzeigen von Phase P5 als ein Objekt (Teil von `api/tariff/status`)."""
     batteries = batteries_from(cycle_status, devices)
     valid_batteries = [battery for battery in batteries if battery.valid]
@@ -243,6 +374,21 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
                 "naechste_24h_p90_kwh": round(load.energy_kwh(now, now + timedelta(hours=24), "p90"), 2),
                 "aktuell_w": (current.p50 if (current := load.slot_at(now)) else None),
             })
+            # Für den HA-Sensor: ändert sich nur mit einer neuen Prognose (stündlich) oder zum Tageswechsel,
+            # nicht jede Minute – Bezugspunkt ist die Erstellung, nicht `now`.
+            today_start = start_of_day(now)
+            reference = max(load.created or now, today_start)
+            horizon_end = load.slots[-1].start + SLOT
+            tomorrow_start, tomorrow_end = end_of_today(now), end_of_tomorrow(now)
+            tomorrow_ok = horizon_end >= tomorrow_end
+            load_view.update({
+                "rest_heute_kwh": round(load.energy_kwh(reference, end_of_today(now)), 2),
+                "morgen_kwh": round(load.energy_kwh(tomorrow_start, tomorrow_end), 2) if tomorrow_ok else None,
+                "morgen_p10_kwh": (round(load.energy_kwh(tomorrow_start, tomorrow_end, "p10"), 2)
+                                   if tomorrow_ok else None),
+                "morgen_p90_kwh": (round(load.energy_kwh(tomorrow_start, tomorrow_end, "p90"), 2)
+                                   if tomorrow_ok else None),
+            })
             load_view["grund"] = None
 
     # Reichweite
@@ -266,6 +412,8 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
             "bis": _text(reach.until), "bis_iso": _iso(reach.until),
             "ueber_horizont": reach.until is None, "horizont_bis": _text(reach.horizon_end),
             "horizont_bis_iso": _iso(reach.horizon_end),
+            # Stunden ab jetzt; über den Horizont hinaus die Stunden bis zum Horizontende (Mindestwert).
+            "stunden": round(max(((reach.until or reach.horizon_end) - now).total_seconds() / 3600, 0.0), 2),
         }
     median = reaches.get("median")
     if not valid_batteries:
@@ -285,18 +433,62 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
     if median is not None:
         limit = median.until or median.horizon_end
         surplus = first_surplus(now, load, pv) if load is not None else None
-        hours_needed = (median.deficit_after_kwh / charge_kw) if charge_kw > 0 else None
+        # Bedarf: Netzbezug bis zum PV-Überschuss, höchstens was in den Speicher passt – beides als
+        # nutzbare Energie. Die Ladeleistung wirkt am Eingang: je kWh aus dem Netz kommen nach Lade-
+        # und Entladeverlust nur `eta_in` kWh nutzbar wieder heraus.
+        # Laden können nur Speicher mit Ladeleistung und ohne wirksame Sperre (0 W, Freigabe aus,
+        # SoC-Sperre, Ladestufe 0 W). Jeder lädt mit seiner eigenen Kurve bis zu seiner Grenze; ein voller
+        # Speicher trägt nichts bei.
+        chargers = [b for b in valid_batteries
+                    if b.charge_kw > 0 and not b.charge_locked and b.eta_charge > 0 and b.eta_discharge > 0]
+        chargeable = bool(chargers)
+        free_kwh = sum(charge_free_kwh(b) for b in chargers)
+        needed_kwh = min(median.deficit_after_kwh, free_kwh)
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
-        block = max(1, math.ceil(hours_needed / raster_h)) if hours_needed else 1
+        hours_needed = charge_hours(chargers, needed_kwh) if chargeable and needed_kwh > 1e-9 else None
+        # Nichts aufzunehmen (ladbare Speicher voll): kein Fenster für Energie, die niemand speichern kann.
+        can_charge = hours_needed is not None
+        grid_kwh: Optional[float] = (sum(charge_after(b, hours_needed)[1] for b in chargers)
+                                     if hours_needed is not None else (0.0 if chargeable else None))
+        # Ein Fenster beginnt erst mit einem vollen Slot: vom laufenden ist ein Teil schon vorbei,
+        # der Block lieferte sonst weniger als den Bedarf.
+        ahead = [slot for slot in coming if slot.start >= now] if can_charge else []
+        # Zuerst die gedämpfte Länge; passt sie nicht, die tatsächlich nötige (kürzere) Länge.
+        damped = block_slots(hours_needed, raster_h, previous_block_h)
+        lengths = list(dict.fromkeys((damped, block_slots(hours_needed, raster_h, None))))
+
+        def search(until: Optional[datetime]) -> Tuple[Optional[Dict[str, Any]], int]:
+            for count in lengths:
+                found = cheapest_block(ahead, count, until) if ahead else None
+                if found is not None:
+                    return found, count
+            return None, damped
+
+        window, block = search(limit)
+        deadline, basis = limit, ("reichweite" if median.until else "horizont")
+        if window is None and ahead and median.until is not None:
+            # Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum PV-Überschuss.
+            deadline = median.next_surplus or median.horizon_end
+            basis = "pv_ueberschuss" if median.next_surplus else "horizont"
+            window, block = search(deadline)
         figures = {
             "reichweite_h": (round((median.until - now).total_seconds() / 3600, 2) if median.until else None),
-            "pv_im_fenster_kwh": median.pv_kwh,
-            "defizit_bis_pv_kwh": median.deficit_after_kwh,
+            "pv_im_fenster_kwh": round(median.pv_kwh, 2),
+            "defizit_bis_pv_kwh": round(median.deficit_after_kwh, 2),
             "naechster_ueberschuss_ab": _text(surplus), "naechster_ueberschuss_ab_iso": _iso(surplus),
-            "ladeblock_slots": block,
-            "guenstigstes_fenster_reichweite": cheapest_block(coming, block, limit) if coming else None,
-            "guenstigstes_fenster_gesamt": cheapest_block(coming, block, None) if coming else None,
-            "horizont_reicht": bool(coming and coming[-1].end >= limit),
+            "ladebedarf_kwh": round(needed_kwh, 2),
+            "ladeenergie_netz_kwh": round(grid_kwh, 2) if grid_kwh is not None else None,
+            "ladeblock_slots": block if can_charge else None,
+            "ladeblock_h": round(block * raster_h, 4) if can_charge else None,
+            "guenstigstes_fenster_reichweite": window,
+            "guenstigstes_fenster_gesamt": cheapest_block(ahead, block, None) if ahead else None,
+            # Ohne Ladeleistung (0 W ist eine zulässige Ladesperre) gibt es kein realisierbares Fenster.
+            "fenster_grund": (None if can_charge else "Keine Ladeleistung verfügbar" if not chargeable
+                              else "Kein ladbarer Speicher kann Energie aufnehmen"),
+            "fenster_frist": basis if can_charge else None,
+            "fenster_frist_bis": _text(deadline) if can_charge else None,
+            "fenster_frist_bis_iso": _iso(deadline) if can_charge else None,
+            "horizont_reicht": bool(coming and coming[-1].end >= deadline),
         }
     if coming and price is not None and price.current is not None:
         cheaper = sum(1 for slot in coming if slot.price < price.current.price)

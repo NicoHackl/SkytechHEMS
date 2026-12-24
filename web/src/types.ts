@@ -774,6 +774,10 @@ export interface TariffLoad {
   naechste_24h_p10_kwh?: number
   naechste_24h_p90_kwh?: number
   aktuell_w?: number | null
+  rest_heute_kwh?: number
+  morgen_kwh?: number | null
+  morgen_p10_kwh?: number | null
+  morgen_p90_kwh?: number | null
 }
 
 export interface TariffReach {
@@ -781,6 +785,7 @@ export interface TariffReach {
   bis_iso: string | null
   ueber_horizont: boolean
   horizont_bis: string | null
+  stunden?: number
 }
 
 export interface TariffStorage {
@@ -813,7 +818,13 @@ export interface TariffFigures {
   pv_im_fenster_kwh?: number
   defizit_bis_pv_kwh?: number
   naechster_ueberschuss_ab?: string | null
-  ladeblock_slots?: number
+  ladebedarf_kwh?: number
+  ladeenergie_netz_kwh?: number | null
+  ladeblock_slots?: number | null
+  ladeblock_h?: number | null
+  fenster_grund?: string | null
+  fenster_frist?: 'reichweite' | 'pv_ueberschuss' | 'horizont'
+  fenster_frist_bis?: string | null
   guenstigstes_fenster_reichweite?: TariffWindow | null
   guenstigstes_fenster_gesamt?: TariffWindow | null
   horizont_reicht?: boolean
