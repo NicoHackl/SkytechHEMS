@@ -819,6 +819,7 @@ export interface TariffFigures {
   defizit_bis_pv_kwh?: number
   naechster_ueberschuss_ab?: string | null
   ladebedarf_kwh?: number
+  ladeenergie_netz_kwh?: number | null
   ladeblock_slots?: number | null
   ladeblock_h?: number | null
   fenster_grund?: string | null

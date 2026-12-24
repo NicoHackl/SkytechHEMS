@@ -314,11 +314,12 @@ Letzte Auswertung des Preis- und Prognosemoduls (D-065), Takt 60 s. Reine Anzeig
     als `{bis, bis_iso, ueber_horizont, horizont_bis, horizont_bis_iso, stunden}` (`stunden` ab jetzt,
     über den Horizont hinaus bis zum Horizontende).
   - `kennzahlen`: `{reichweite_h, pv_im_fenster_kwh, defizit_bis_pv_kwh, naechster_ueberschuss_ab(_iso),
-    ladebedarf_kwh, ladeblock_slots, ladeblock_h, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt,
+    ladebedarf_kwh, ladeenergie_netz_kwh, ladeblock_slots, ladeblock_h, guenstigstes_fenster_reichweite, guenstigstes_fenster_gesamt,
     fenster_grund, fenster_frist, fenster_frist_bis(_iso), horizont_reicht, preis_rang_jetzt_prozent}`; ein Fenster ist
     `{von, bis, von_iso, bis_iso, slots, preis_mittel}` und beginnt mit einem noch nicht angefangenen Slot. `ladebedarf_kwh` = Netzbezug bis zum
-    PV-Überschuss, höchstens die freie Kapazität, als nutzbare Energie. Die Blocklänge rechnet mit
-    Lade- und Entladeverlust (Ladeleistung × η_Laden × η_Entladen) und ist nie kürzer als der Bedarf;
+    PV-Überschuss, höchstens die freie Kapazität, als nutzbare Energie. `ladeenergie_netz_kwh` = Bedarf / (η_Laden × η_Entladen)
+    plus die Reserve bis zum Entladeboden, falls der SoC darunter liegt (/ η_Laden). Die Blocklänge
+    ist diese Netzenergie geteilt durch die Ladeleistung (aus ungerundeten Werten) und nie kürzer als der Bedarf;
     sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt. Passt die gedämpfte Länge nicht mehr vor
     die Frist, wird die tatsächlich nötige Länge gesucht. Ohne Ladeleistung (Summe 0 W, zulässige
     Ladesperre) gibt es keine Fenster: `fenster_grund` nennt den Grund, `ladeblock_*` und `fenster_frist*`

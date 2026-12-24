@@ -14,7 +14,8 @@ nichts und fließt in keine Regelentscheidung ein.
   dem Leerlaufen. Reicht der
   Speicher nicht bis zu einem Block (leer oder fast leer), gilt als Frist der nächste
   PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
-  PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust. Sie wird nie
+  PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust und der
+  Reserve bis zum Entladeboden, falls der SoC darunter liegt. Sie wird nie
   kürzer als der Bedarf; sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt –
   sonst springt das Fenster im Minutentakt. Passt die gedämpfte Länge nicht mehr vor die
   Frist, zählt die tatsächlich nötige. Ohne Ladeleistung (0 W) gibt es kein Fenster.
@@ -203,7 +204,8 @@ def simulate(now: datetime, start_kwh: float, max_kwh: float, eta_in: float, loa
             deficit_after += net_kwh
     if not simulated:
         return None
-    return Reach(until, horizon_end, round(pv_kwh, 2), round(deficit_after, 2), next_surplus)
+    # Ungerundet: die Blocklänge rechnet damit weiter, gerundet wird erst für die Anzeige.
+    return Reach(until, horizon_end, pv_kwh, deficit_after, next_surplus)
 
 
 def first_surplus(now: datetime, load: LoadForecast, pv: Optional[PvCurve]) -> Optional[datetime]:
@@ -346,7 +348,12 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
         needed_kwh = min(median.deficit_after_kwh, max(usable_max - usable, 0.0))
         chargeable = charge_kw > 0 and eta_in > 0
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
-        hours_needed = (needed_kwh / (charge_kw * eta_in)) if chargeable else None
+        # Netzenergie: der nutzbare Bedarf durch beide Verluste, dazu unter dem Entladeboden die Reserve,
+        # die erst wieder aufgefüllt werden muss, bevor nutzbare Energie entsteht (nur Ladeverlust).
+        reserve_kwh = sum(max(b.soc_min - b.soc, 0.0) / 100 * b.capacity_kwh / b.eta_charge
+                          for b in valid_batteries if b.eta_charge > 0)
+        grid_kwh = needed_kwh / eta_in + reserve_kwh if chargeable else None
+        hours_needed = (grid_kwh / charge_kw) if grid_kwh is not None else None
         # Ein Fenster beginnt erst mit einem vollen Slot: vom laufenden ist ein Teil schon vorbei,
         # der Block lieferte sonst weniger als den Bedarf.
         ahead = [slot for slot in coming if slot.start >= now] if chargeable else []
@@ -370,10 +377,11 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
             window, block = search(deadline)
         figures = {
             "reichweite_h": (round((median.until - now).total_seconds() / 3600, 2) if median.until else None),
-            "pv_im_fenster_kwh": median.pv_kwh,
-            "defizit_bis_pv_kwh": median.deficit_after_kwh,
+            "pv_im_fenster_kwh": round(median.pv_kwh, 2),
+            "defizit_bis_pv_kwh": round(median.deficit_after_kwh, 2),
             "naechster_ueberschuss_ab": _text(surplus), "naechster_ueberschuss_ab_iso": _iso(surplus),
             "ladebedarf_kwh": round(needed_kwh, 2),
+            "ladeenergie_netz_kwh": round(grid_kwh, 2) if grid_kwh is not None else None,
             "ladeblock_slots": block if chargeable else None,
             "ladeblock_h": round(block * raster_h, 4) if chargeable else None,
             "guenstigstes_fenster_reichweite": window,

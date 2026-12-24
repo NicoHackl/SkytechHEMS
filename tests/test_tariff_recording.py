@@ -211,3 +211,25 @@ def test_no_charge_window_without_charge_power():
     state, attrs = _sensors(status)[WINDOW_ENTITY_ID]
     assert state == "unavailable" and attrs["gueltig"] is False and attrs["gesamt_preis"] is None
     assert attrs["grund"] == "Keine Ladeleistung verfügbar"
+
+
+def test_charge_block_refills_reserve_below_floor():
+    """0 % SoC bei 10 % Entladeboden: erst 1 kWh Reserve auffüllen, dann den nutzbaren Bedarf laden."""
+    status = _status(NOW, _load(NOW), _cycle(0.0))
+    figures = status["kennzahlen"]
+    stored = figures["ladeblock_h"] * 5.0 * 0.92                 # in den Speicher geladen
+    usable = (stored - 1.0) * 0.92                                # über dem Boden, nach Entladeverlust
+    assert usable >= figures["ladebedarf_kwh"] - 1e-9
+    assert figures["ladeblock_slots"] == 9
+    assert figures["ladeenergie_netz_kwh"] == pytest.approx(8.28 / 0.8464 + 1.0 / 0.92, abs=0.01)
+
+
+def test_charge_block_uses_unrounded_deficit():
+    """1,057 kWh Bedarf: eine Viertelstunde liefert 1,058 kWh. Gerundet (1,06) wären es zwei Slots,
+    und vor dem PV-Überschuss um 10:00 passt nur einer."""
+    now = datetime(2026, 10, 13, 7, 35, tzinfo=UTC)
+    watts = 1.057 / (25 / 60) * 1000                              # 25 min bis 10:00, nachts keine PV
+    figures = _status(now, _load(now, watts), _cycle(10.0))["kennzahlen"]
+    window = figures["guenstigstes_fenster_reichweite"]
+    assert window is not None and (window["von"], window["bis"]) == ("13.10.2026 09:45", "13.10.2026 10:00")
+    assert figures["ladeblock_slots"] == 1
