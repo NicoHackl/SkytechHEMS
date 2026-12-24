@@ -184,3 +184,30 @@ def test_charge_window_counts_only_remaining_time(soc):
         start = max(datetime.fromisoformat(window["von_iso"]), NOW)
         hours = (datetime.fromisoformat(window["bis_iso"]) - start).total_seconds() / 3600
         assert hours * 5.0 * usable_per_input >= figures["ladebedarf_kwh"] - 1e-9, (key, window["von"])
+
+
+def test_damped_block_falls_back_to_minimal_length():
+    """09:35, 2 kW Last, leerer Speicher: bis zum PV-Überschuss um 10:00 passt nur der Slot 09:45–10:00.
+    Er genügt (1,06 kWh nutzbar für 0,83 kWh Bedarf) – die gedämpften 2 Slots dürfen ihn nicht verhindern."""
+    now = datetime(2026, 10, 13, 7, 35, tzinfo=UTC)
+    status = _status(now, _load(now, 2000.0), _cycle(10.0), previous_block_h=0.5)
+    figures = status["kennzahlen"]
+    window = figures["guenstigstes_fenster_reichweite"]
+    assert window is not None and (window["von"], window["bis"]) == ("13.10.2026 09:45", "13.10.2026 10:00")
+    assert figures["ladeblock_slots"] == 1 and figures["ladeblock_h"] == 0.25
+    assert 0.25 * 5.0 * 0.92 * 0.92 >= figures["ladebedarf_kwh"]
+    assert _sensors(status)[WINDOW_ENTITY_ID][0] != "unavailable"
+
+
+def test_no_charge_window_without_charge_power():
+    """0 W Ladeleistung ist eine zulässige Ladesperre: dann gibt es kein realisierbares Ladefenster."""
+    cycle = _cycle(10.0)
+    cycle["devices"][0]["max_ladeleistung_w"] = 0
+    status = _status(NOW, _load(NOW), cycle)
+    figures = status["kennzahlen"]
+    assert figures["guenstigstes_fenster_reichweite"] is None
+    assert figures["guenstigstes_fenster_gesamt"] is None
+    assert figures["fenster_grund"] == "Keine Ladeleistung verfügbar"
+    state, attrs = _sensors(status)[WINDOW_ENTITY_ID]
+    assert state == "unavailable" and attrs["gueltig"] is False and attrs["gesamt_preis"] is None
+    assert attrs["grund"] == "Keine Ladeleistung verfügbar"

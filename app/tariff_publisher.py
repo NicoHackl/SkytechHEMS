@@ -128,6 +128,7 @@ def build_states(status: Dict[str, Any], previous_reach: Optional[Dict[str, Opti
         "icon":                "mdi:clock-check-outline",
         "unit_of_measurement": "€/kWh",
         "gueltig":             bool(window),
+        "grund":               figures.get("fenster_grund"),
         "von":                 window.get("von_iso"),
         "bis":                 window.get("bis_iso"),
         "gesamt_preis":        overall.get("preis_mittel"),

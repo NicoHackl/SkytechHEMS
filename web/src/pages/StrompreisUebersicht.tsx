@@ -169,8 +169,14 @@ function ReachCard({ load, storage, figures }: { load: TariffLoad; storage: Tari
             <KeyValue label="Netzbezug danach bis zum PV-Überschuss" value={formatKwh(figures.defizit_bis_pv_kwh ?? null)} />
             <KeyValue label="Nächster PV-Überschuss" value={figures.naechster_ueberschuss_ab ?? 'nicht im Horizont'} />
             <KeyValue label="Ladebedarf" value={formatKwh(figures.ladebedarf_kwh ?? null)} />
-            <KeyValue label={windowLabel(figures)} value={windowText(figures.guenstigstes_fenster_reichweite)} />
-            <KeyValue label="Günstigstes Fenster gesamt" value={windowText(figures.guenstigstes_fenster_gesamt)} />
+            {figures.fenster_grund ? (
+              <KeyValue label="Günstigstes Ladefenster" value={figures.fenster_grund} tone="warn" />
+            ) : (
+              <>
+                <KeyValue label={windowLabel(figures)} value={windowText(figures.guenstigstes_fenster_reichweite)} />
+                <KeyValue label="Günstigstes Fenster gesamt" value={windowText(figures.guenstigstes_fenster_gesamt)} />
+              </>
+            )}
             <KeyValue
               label="Preise reichen bis zur Frist"
               value={figures.horizont_reicht ? 'ja' : 'nein'}

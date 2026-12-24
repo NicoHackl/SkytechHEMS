@@ -819,8 +819,9 @@ export interface TariffFigures {
   defizit_bis_pv_kwh?: number
   naechster_ueberschuss_ab?: string | null
   ladebedarf_kwh?: number
-  ladeblock_slots?: number
-  ladeblock_h?: number
+  ladeblock_slots?: number | null
+  ladeblock_h?: number | null
+  fenster_grund?: string | null
   fenster_frist?: 'reichweite' | 'pv_ueberschuss' | 'horizont'
   fenster_frist_bis?: string | null
   guenstigstes_fenster_reichweite?: TariffWindow | null

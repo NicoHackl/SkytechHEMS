@@ -16,7 +16,8 @@ nichts und fließt in keine Regelentscheidung ein.
   PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
   PV-Überschuss, höchstens die freie Kapazität, samt Lade- und Entladeverlust. Sie wird nie
   kürzer als der Bedarf; sinkt er, bleibt sie, bis er anderthalb Slots darunter liegt –
-  sonst springt das Fenster im Minutentakt.
+  sonst springt das Fenster im Minutentakt. Passt die gedämpfte Länge nicht mehr vor die
+  Frist, zählt die tatsächlich nötige. Ohne Ladeleistung (0 W) gibt es kein Fenster.
 * **Netzladen zulässig** = Freigabe UND (Manuell ODER PV zu wenig); je Speicher
   zusätzlich dessen Schalter. „PV zu wenig“ ist bis zur Entscheidung über die
   Steuerungslogik immer unbekannt und damit falsch (Plan E-18).
@@ -343,31 +344,45 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
         # nutzbare Energie. Die Ladeleistung wirkt am Eingang: je kWh aus dem Netz kommen nach Lade-
         # und Entladeverlust nur `eta_in` kWh nutzbar wieder heraus.
         needed_kwh = min(median.deficit_after_kwh, max(usable_max - usable, 0.0))
-        hours_needed = (needed_kwh / (charge_kw * eta_in)) if charge_kw > 0 and eta_in > 0 else None
+        chargeable = charge_kw > 0 and eta_in > 0
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
-        block = block_slots(hours_needed, raster_h, previous_block_h)
+        hours_needed = (needed_kwh / (charge_kw * eta_in)) if chargeable else None
         # Ein Fenster beginnt erst mit einem vollen Slot: vom laufenden ist ein Teil schon vorbei,
         # der Block lieferte sonst weniger als den Bedarf.
-        ahead = [slot for slot in coming if slot.start >= now]
-        window = cheapest_block(ahead, block, limit) if ahead else None
+        ahead = [slot for slot in coming if slot.start >= now] if chargeable else []
+        # Zuerst die gedämpfte Länge; passt sie nicht, die tatsächlich nötige (kürzere) Länge.
+        damped = block_slots(hours_needed, raster_h, previous_block_h)
+        lengths = list(dict.fromkeys((damped, block_slots(hours_needed, raster_h, None))))
+
+        def search(until: Optional[datetime]) -> Tuple[Optional[Dict[str, Any]], int]:
+            for count in lengths:
+                found = cheapest_block(ahead, count, until) if ahead else None
+                if found is not None:
+                    return found, count
+            return None, damped
+
+        window, block = search(limit)
         deadline, basis = limit, ("reichweite" if median.until else "horizont")
         if window is None and ahead and median.until is not None:
             # Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum PV-Überschuss.
             deadline = median.next_surplus or median.horizon_end
             basis = "pv_ueberschuss" if median.next_surplus else "horizont"
-            window = cheapest_block(ahead, block, deadline)
+            window, block = search(deadline)
         figures = {
             "reichweite_h": (round((median.until - now).total_seconds() / 3600, 2) if median.until else None),
             "pv_im_fenster_kwh": median.pv_kwh,
             "defizit_bis_pv_kwh": median.deficit_after_kwh,
             "naechster_ueberschuss_ab": _text(surplus), "naechster_ueberschuss_ab_iso": _iso(surplus),
             "ladebedarf_kwh": round(needed_kwh, 2),
-            "ladeblock_slots": block,
-            "ladeblock_h": round(block * raster_h, 4),
+            "ladeblock_slots": block if chargeable else None,
+            "ladeblock_h": round(block * raster_h, 4) if chargeable else None,
             "guenstigstes_fenster_reichweite": window,
             "guenstigstes_fenster_gesamt": cheapest_block(ahead, block, None) if ahead else None,
-            "fenster_frist": basis,
-            "fenster_frist_bis": _text(deadline), "fenster_frist_bis_iso": _iso(deadline),
+            # Ohne Ladeleistung (0 W ist eine zulässige Ladesperre) gibt es kein realisierbares Fenster.
+            "fenster_grund": None if chargeable else "Keine Ladeleistung verfügbar",
+            "fenster_frist": basis if chargeable else None,
+            "fenster_frist_bis": _text(deadline) if chargeable else None,
+            "fenster_frist_bis_iso": _iso(deadline) if chargeable else None,
             "horizont_reicht": bool(coming and coming[-1].end >= deadline),
         }
     if coming and price is not None and price.current is not None:
