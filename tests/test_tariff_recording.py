@@ -1,0 +1,156 @@
+"""Aufzeichnung der Anzeige-Sensoren des dynamischen Strompreises (D-065).
+
+Nachgestellt aus dem Betrieb (24.12.2026):
+
+* `sensor.ems_dyn_verbrauch_prognose` schrieb jede Minute einen neuen Zustand
+  (rund 7 100 Einträge je Woche), weil „bis Ende morgen“ ab `now` gerechnet wurde.
+* `sensor.ems_dyn_speicher_reichweite` lief bei leerem Speicher alle 15 min mit der
+  Uhr mit und zappelte an der Rundungsgrenze.
+* `sensor.ems_dyn_preisfenster` war bei leerem Speicher dauerhaft `unavailable`,
+  weil das Fenster vor dem Leerlaufen liegen musste – also vor „jetzt“.
+"""
+
+import asyncio
+import copy
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tariff.analysis import analyse, block_slots
+from tariff.load_forecast import LoadForecast, LoadSlot, floor_slot
+from tariff.price_source import parse_price_curve
+from tariff.pv_source import parse_pv_curve
+from tariff_publisher import LOAD_ENTITY_ID, REACH_ENTITY_ID, WINDOW_ENTITY_ID, TariffPublisher, build_states
+
+from test_insight import DEVICES
+from test_tariff import NOW, price_state, pv_curve_state
+from test_tariff_p5 import CYCLE, SWITCHES
+
+UTC = timezone.utc
+SLOT = timedelta(minutes=15)
+
+
+def _load(created, watts=1000.0, hours=48):
+    first = floor_slot(created)
+    return LoadForecast(True, created=created, history_days=14,
+                        slots=[LoadSlot(first + SLOT * i, watts, watts * 0.8, watts * 1.2) for i in range(hours * 4)])
+
+
+def _cycle(soc):
+    cycle = copy.deepcopy(CYCLE)
+    cycle["devices"][0]["soc_prozent"] = soc
+    return cycle
+
+
+def _status(now, load, cycle=CYCLE, previous_block_h=None):
+    price = parse_price_curve(price_state(), "auto", NOW)
+    pv = parse_pv_curve(pv_curve_state(), "forecast", NOW)
+    return {"aktiv": True, "preis": {}, "pv": {},
+            **analyse(now, cycle_status=cycle, devices=DEVICES, states=SWITCHES, price=price, pv=pv,
+                      load=load, load_reason=None, previous_block_h=previous_block_h)}
+
+
+def _sensors(status, previous_reach=None):
+    return {entity: (state, attrs) for entity, state, attrs in build_states(status, previous_reach)}
+
+
+class _Ha:
+    def __init__(self):
+        self.writes = []
+
+    async def set_state(self, entity_id, state, attributes):
+        self.writes.append((entity_id, state))
+        return True
+
+
+# ---------------------------------------------------------------------------
+# Verbrauchsprognose
+# ---------------------------------------------------------------------------
+
+def test_load_sensor_does_not_change_every_minute():
+    load = _load(NOW)
+    first = _sensors(_status(NOW, load))[LOAD_ENTITY_ID]
+    for minutes in (1, 7, 30):
+        assert _sensors(_status(NOW + timedelta(minutes=minutes), load))[LOAD_ENTITY_ID] == first
+
+
+def test_load_sensor_changes_with_new_forecast_and_after_midnight():
+    later = NOW + timedelta(hours=1)
+    assert _sensors(_status(later, _load(later)))[LOAD_ENTITY_ID][0] == "2.92"     # 21:05 bis 24:00
+    # 00:10 mit der Prognose von 23:50: Rest heute ab Mitternacht, „morgen“ noch nicht ganz im Horizont.
+    created = datetime(2026, 10, 12, 21, 50, tzinfo=UTC)
+    state, attrs = _sensors(_status(datetime(2026, 10, 12, 22, 10, tzinfo=UTC), _load(created)))[LOAD_ENTITY_ID]
+    assert state == "24.0" and attrs["morgen_kwh"] is None
+
+
+# ---------------------------------------------------------------------------
+# Reichweite
+# ---------------------------------------------------------------------------
+
+def test_reach_sensor_is_numeric_and_damped():
+    load, publisher, ha = _load(NOW), TariffPublisher(), _Ha()
+    for minutes in range(0, 31):
+        now = NOW + timedelta(minutes=minutes)
+        # 1 kW Last leert den Speicher: 1/60 kWh je Minute bei 0,092 kWh je Prozent.
+        soc = 50.0 - minutes * (1 / 60) / 0.092
+        states = {entity: {} for entity, _ in ha.writes}
+        asyncio.run(publisher.publish(ha, _status(now, load, _cycle(soc)), states))
+    written = [state for entity, state in ha.writes if entity == REACH_ENTITY_ID]
+    # Neu geschrieben wird auch bei geändertem `nutzbar_kwh` (0,1-kWh-Stufen) – der Zustand selbst:
+    reach = [state for index, state in enumerate(written) if index == 0 or written[index - 1] != state]
+    # 3,68 h um 20:05 → 3,75; je volle Viertelstunde eine Stufe weniger, kein Zappeln dazwischen.
+    assert reach == ["3.75", "3.5", "3.25"]
+
+
+def test_reach_sensor_empty_storage_stays_at_zero():
+    load, publisher, ha = _load(NOW), TariffPublisher(), _Ha()
+    for minutes in range(0, 61, 5):
+        states = {entity: {} for entity, _ in ha.writes}
+        asyncio.run(publisher.publish(ha, _status(NOW + timedelta(minutes=minutes), load, _cycle(10.0)), states))
+    assert [state for entity, state in ha.writes if entity == REACH_ENTITY_ID] == ["0.0"]
+
+
+# ---------------------------------------------------------------------------
+# Ladefenster
+# ---------------------------------------------------------------------------
+
+def test_window_with_empty_storage_runs_until_pv_surplus():
+    status = _status(NOW, _load(NOW), _cycle(10.0))
+    figures = status["kennzahlen"]
+    window = figures["guenstigstes_fenster_reichweite"]
+    assert window is not None
+    assert figures["fenster_frist"] == "pv_ueberschuss"
+    assert figures["fenster_frist_bis"] == "13.10.2026 10:00"
+    assert window["bis_iso"] <= figures["fenster_frist_bis_iso"]
+    # Leer: 8,28 kWh frei bei 5 kW → 1,66 h → 7 Viertelstunden.
+    assert figures["ladeblock_slots"] == 7
+    state, attrs = _sensors(status)[WINDOW_ENTITY_ID]
+    assert state != "unavailable" and attrs["gueltig"] and attrs["frist"] == "pv_ueberschuss"
+
+
+def test_block_length_is_damped():
+    assert block_slots(None, 0.25, None) == 1
+    assert block_slots(2.0, 0.25, None) == 8
+    assert block_slots(2.01, 0.25, None) == 9
+    # Vorher 9 Slots (2,25 h): bleibt, bis der Bedarf eine ganze Slotlänge abweicht.
+    assert block_slots(2.01, 0.25, 2.25) == 9
+    assert block_slots(2.26, 0.25, 2.25) == 9
+    assert block_slots(2.5, 0.25, 2.25) == 10
+    assert block_slots(2.0, 0.25, 2.25) == 8
+    # Neues Raster: die vorige Länge passt nicht in ganze Slots und zählt nicht.
+    assert block_slots(2.01, 1.0, 2.25) == 3
+
+
+def test_window_sensor_attributes_do_not_change_every_minute():
+    load = _load(NOW)
+    first = _sensors(_status(NOW, load, _cycle(10.0)))[WINDOW_ENTITY_ID]
+    block_h = _status(NOW, load, _cycle(10.0))["kennzahlen"]["ladeblock_h"]
+    for minutes in (1, 7):
+        later = _status(NOW + timedelta(minutes=minutes), load, _cycle(10.0), previous_block_h=block_h)
+        assert _sensors(later)[WINDOW_ENTITY_ID] == first
+
+
+@pytest.mark.parametrize("soc", [10.0, 50.0])
+def test_load_attributes_do_not_carry_minute_values(soc):
+    attrs = _sensors(_status(NOW, _load(NOW), _cycle(soc)))[LOAD_ENTITY_ID][1]
+    assert "naechste_24h_kwh" not in attrs and "p10_kwh" not in attrs

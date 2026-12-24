@@ -10,6 +10,11 @@ nichts und fließt in keine Regelentscheidung ein.
   (Verbrauch p90, PV p10) und zuversichtlich (Verbrauch p10, PV p90). Alle
   Speicher zählen als ein Gesamtspeicher; Laden höchstens mit der Summe ihrer
   Ladeleistungen.
+* **Ladefenster:** günstigster zusammenhängender Block vor dem Leerlaufen. Reicht der
+  Speicher nicht bis zu einem Block (leer oder fast leer), gilt als Frist der nächste
+  PV-Überschuss bzw. das Horizontende. Die Blocklänge deckt den Netzbezug bis zum
+  PV-Überschuss, höchstens die freie Kapazität, und ändert sich erst, wenn sich der
+  Bedarf um eine ganze Slotlänge verschoben hat – sonst springt das Fenster im Minutentakt.
 * **Netzladen zulässig** = Freigabe UND (Manuell ODER PV zu wenig); je Speicher
   zusätzlich dessen Schalter. „PV zu wenig“ ist bis zur Entscheidung über die
   Steuerungslogik immer unbekannt und damit falsch (Plan E-18).
@@ -23,7 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from tariff.load_forecast import SLOT, LoadForecast
-from tariff.price_source import PriceCurve, PriceSlot, end_of_tomorrow, format_berlin, upcoming
+from tariff.price_source import BERLIN, PriceCurve, PriceSlot, end_of_tomorrow, format_berlin, upcoming
 from tariff.pv_source import PvCurve
 
 FREIGABE_ENTITY = "input_boolean.ems_netzladen_freigabe"
@@ -33,6 +38,28 @@ DEFAULT_EFFICIENCY = 0.92
 
 def battery_switch_entity(prefix: str) -> str:
     return f"input_boolean.ems_{prefix}_netzladen_erlaubt"
+
+
+def start_of_day(now: datetime) -> datetime:
+    """Beginn des Berliner Kalendertags von `now`."""
+    day = now.astimezone(BERLIN).date()
+    return datetime(day.year, day.month, day.day, tzinfo=BERLIN)
+
+
+def end_of_today(now: datetime) -> datetime:
+    return start_of_day(start_of_day(now) + timedelta(hours=36))
+
+
+def block_slots(hours_needed: Optional[float], raster_h: float, previous_h: Optional[float]) -> int:
+    """Blocklänge in Slots; die vorige Länge bleibt, bis der Bedarf eine ganze Slotlänge davon abweicht."""
+    if not hours_needed or raster_h <= 0:
+        return 1
+    raw = hours_needed / raster_h
+    if previous_h:
+        previous = previous_h / raster_h
+        if abs(previous - round(previous)) < 1e-9 and round(previous) >= 1 and abs(raw - previous) < 1:
+            return int(round(previous))
+    return max(1, math.ceil(raw - 1e-9))
 
 
 @dataclass(frozen=True)
@@ -218,7 +245,8 @@ def _text(moment: Optional[datetime]) -> Optional[str]:
 
 def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[str, Any]],
             states: Dict[str, Any], price: Optional[PriceCurve], pv: Optional[PvCurve],
-            load: Optional[LoadForecast], load_reason: Optional[str]) -> Dict[str, Any]:
+            load: Optional[LoadForecast], load_reason: Optional[str],
+            previous_block_h: Optional[float] = None) -> Dict[str, Any]:
     """Alle Anzeigen von Phase P5 als ein Objekt (Teil von `api/tariff/status`)."""
     batteries = batteries_from(cycle_status, devices)
     valid_batteries = [battery for battery in batteries if battery.valid]
@@ -243,6 +271,21 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
                 "naechste_24h_p90_kwh": round(load.energy_kwh(now, now + timedelta(hours=24), "p90"), 2),
                 "aktuell_w": (current.p50 if (current := load.slot_at(now)) else None),
             })
+            # Für den HA-Sensor: ändert sich nur mit einer neuen Prognose (stündlich) oder zum Tageswechsel,
+            # nicht jede Minute – Bezugspunkt ist die Erstellung, nicht `now`.
+            today_start = start_of_day(now)
+            reference = max(load.created or now, today_start)
+            horizon_end = load.slots[-1].start + SLOT
+            tomorrow_start, tomorrow_end = end_of_today(now), end_of_tomorrow(now)
+            tomorrow_ok = horizon_end >= tomorrow_end
+            load_view.update({
+                "rest_heute_kwh": round(load.energy_kwh(reference, end_of_today(now)), 2),
+                "morgen_kwh": round(load.energy_kwh(tomorrow_start, tomorrow_end), 2) if tomorrow_ok else None,
+                "morgen_p10_kwh": (round(load.energy_kwh(tomorrow_start, tomorrow_end, "p10"), 2)
+                                   if tomorrow_ok else None),
+                "morgen_p90_kwh": (round(load.energy_kwh(tomorrow_start, tomorrow_end, "p90"), 2)
+                                   if tomorrow_ok else None),
+            })
             load_view["grund"] = None
 
     # Reichweite
@@ -266,6 +309,8 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
             "bis": _text(reach.until), "bis_iso": _iso(reach.until),
             "ueber_horizont": reach.until is None, "horizont_bis": _text(reach.horizon_end),
             "horizont_bis_iso": _iso(reach.horizon_end),
+            # Stunden ab jetzt; über den Horizont hinaus die Stunden bis zum Horizontende (Mindestwert).
+            "stunden": round(max(((reach.until or reach.horizon_end) - now).total_seconds() / 3600, 0.0), 2),
         }
     median = reaches.get("median")
     if not valid_batteries:
@@ -285,18 +330,31 @@ def analyse(now: datetime, *, cycle_status: Dict[str, Any], devices: List[Dict[s
     if median is not None:
         limit = median.until or median.horizon_end
         surplus = first_surplus(now, load, pv) if load is not None else None
-        hours_needed = (median.deficit_after_kwh / charge_kw) if charge_kw > 0 else None
+        # Bedarf: Netzbezug bis zum PV-Überschuss, höchstens was in den Speicher passt.
+        needed_kwh = min(median.deficit_after_kwh, max(usable_max - usable, 0.0))
+        hours_needed = (needed_kwh / charge_kw) if charge_kw > 0 else None
         raster_h = (price.raster_min / 60) if price is not None and price.valid and price.raster_min else 0.25
-        block = max(1, math.ceil(hours_needed / raster_h)) if hours_needed else 1
+        block = block_slots(hours_needed, raster_h, previous_block_h)
+        window = cheapest_block(coming, block, limit) if coming else None
+        deadline, basis = limit, ("reichweite" if median.until else "horizont")
+        if window is None and coming and median.until is not None:
+            # Speicher leer oder reicht nicht bis zu einem Block: Frist bis zum PV-Überschuss.
+            deadline = median.next_surplus or median.horizon_end
+            basis = "pv_ueberschuss" if median.next_surplus else "horizont"
+            window = cheapest_block(coming, block, deadline)
         figures = {
             "reichweite_h": (round((median.until - now).total_seconds() / 3600, 2) if median.until else None),
             "pv_im_fenster_kwh": median.pv_kwh,
             "defizit_bis_pv_kwh": median.deficit_after_kwh,
             "naechster_ueberschuss_ab": _text(surplus), "naechster_ueberschuss_ab_iso": _iso(surplus),
+            "ladebedarf_kwh": round(needed_kwh, 2),
             "ladeblock_slots": block,
-            "guenstigstes_fenster_reichweite": cheapest_block(coming, block, limit) if coming else None,
+            "ladeblock_h": round(block * raster_h, 4),
+            "guenstigstes_fenster_reichweite": window,
             "guenstigstes_fenster_gesamt": cheapest_block(coming, block, None) if coming else None,
-            "horizont_reicht": bool(coming and coming[-1].end >= limit),
+            "fenster_frist": basis,
+            "fenster_frist_bis": _text(deadline), "fenster_frist_bis_iso": _iso(deadline),
+            "horizont_reicht": bool(coming and coming[-1].end >= deadline),
         }
     if coming and price is not None and price.current is not None:
         cheaper = sum(1 for slot in coming if slot.price < price.current.price)

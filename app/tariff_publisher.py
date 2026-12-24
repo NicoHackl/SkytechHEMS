@@ -16,7 +16,6 @@ Publishern (D-046, D-057, D-062):
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 log = logging.getLogger(__name__)
@@ -28,6 +27,9 @@ REACH_ENTITY_ID = "sensor.ems_dyn_speicher_reichweite"
 WINDOW_ENTITY_ID = "sensor.ems_dyn_preisfenster"
 GRID_ENTITY_ID = "sensor.ems_dyn_netzladen"
 UNAVAILABLE = "unavailable"
+REACH_KEYS = ("median", "vorsichtig", "zuversichtlich")
+# Reichweite in Viertelstunden; ein neuer Wert erst bei einer Abweichung um eine ganze Stufe.
+REACH_STEP_H = 0.25
 
 
 def _slot(slot: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -36,8 +38,12 @@ def _slot(slot: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return {"von": slot["von_iso"], "bis": slot["bis_iso"], "preis": slot["preis"]}
 
 
-def build_states(status: Dict[str, Any]) -> List[Tuple[str, str, Dict[str, Any]]]:
-    """Tripel (entity_id, state, attributes); leer, wenn das Modul aus ist."""
+def build_states(status: Dict[str, Any], previous_reach: Optional[Dict[str, Optional[float]]] = None
+                 ) -> List[Tuple[str, str, Dict[str, Any]]]:
+    """Tripel (entity_id, state, attributes); leer, wenn das Modul aus ist.
+
+    `previous_reach`: zuletzt veröffentlichte Reichweiten in Stunden je Szenario (Dämpfung).
+    """
     if not status.get("aktiv"):
         return []
     result: List[Tuple[str, str, Dict[str, Any]]] = []
@@ -80,34 +86,38 @@ def build_states(status: Dict[str, Any]) -> List[Tuple[str, str, Dict[str, Any]]
     if "verbrauch" not in status:
         return result
     load = status.get("verbrauch") or {}
-    result.append((LOAD_ENTITY_ID, f"{load['bis_ende_morgen_kwh']}" if load.get("gueltig") else UNAVAILABLE, {
-        "friendly_name":       "EMS Verbrauchsprognose bis Ende morgen",
+    load_ok = bool(load.get("gueltig")) and load.get("rest_heute_kwh") is not None
+    result.append((LOAD_ENTITY_ID, f"{load['rest_heute_kwh']}" if load_ok else UNAVAILABLE, {
+        "friendly_name":       "EMS Verbrauchsprognose Rest heute",
         "icon":                "mdi:home-lightning-bolt-outline",
         "unit_of_measurement": "kWh",
         "device_class":        "energy",
-        "gueltig":             bool(load.get("gueltig")),
+        "gueltig":             load_ok,
         "grund":               load.get("grund"),
         "methode":             load.get("methode"),
         "historie_tage":       load.get("historie_tage"),
-        "naechste_24h_kwh":    load.get("naechste_24h_kwh"),
-        "p10_kwh":             load.get("naechste_24h_p10_kwh"),
-        "p90_kwh":             load.get("naechste_24h_p90_kwh"),
+        "morgen_kwh":          load.get("morgen_kwh"),
+        "morgen_p10_kwh":      load.get("morgen_p10_kwh"),
+        "morgen_p90_kwh":      load.get("morgen_p90_kwh"),
     }))
 
     storage = status.get("speicher") or {}
-    median = storage.get("median") or {}
-    reach_ok = bool(median) and storage.get("grund") is None
-    reach_state = (_round_quarter(median.get("bis_iso")) if median.get("bis_iso")
-                   else (UNAVAILABLE if not reach_ok else "über Horizont"))
-    result.append((REACH_ENTITY_ID, reach_state if reach_ok else UNAVAILABLE, {
+    previous = previous_reach or {}
+    hours = {key: _steady_hours((storage.get(key) or {}).get("stunden"), previous.get(key))
+             for key in REACH_KEYS}
+    reach_ok = storage.get("grund") is None and hours["median"] is not None
+    result.append((REACH_ENTITY_ID, f"{hours['median']}" if reach_ok else UNAVAILABLE, {
         "friendly_name":       "EMS Speicher-Reichweite",
         "icon":                "mdi:battery-clock-outline",
+        "unit_of_measurement": "h",
+        "device_class":        "duration",
+        "state_class":         "measurement",
         "gueltig":             reach_ok,
         "grund":               storage.get("grund"),
         "nutzbar_kwh":         _round(storage.get("nutzbar_kwh"), 1),
-        "reichweite_vorsichtig": _round_quarter((storage.get("vorsichtig") or {}).get("bis_iso")),
-        "reichweite_zuversichtlich": _round_quarter((storage.get("zuversichtlich") or {}).get("bis_iso")),
-        "ueber_horizont":      median.get("ueber_horizont"),
+        "vorsichtig_h":        hours["vorsichtig"] if reach_ok else None,
+        "zuversichtlich_h":    hours["zuversichtlich"] if reach_ok else None,
+        "ueber_horizont":      (storage.get("median") or {}).get("ueber_horizont"),
     }))
 
     figures = status.get("kennzahlen") or {}
@@ -123,6 +133,7 @@ def build_states(status: Dict[str, Any]) -> List[Tuple[str, str, Dict[str, Any]]
         "gesamt_preis":        overall.get("preis_mittel"),
         "gesamt_von":          overall.get("von_iso"),
         "gesamt_bis":          overall.get("bis_iso"),
+        "frist":               figures.get("fenster_frist"),
         "horizont_reicht":     figures.get("horizont_reicht"),
     }))
 
@@ -143,13 +154,16 @@ def _round(value: Optional[float], digits: int) -> Optional[float]:
     return None if value is None else round(value, digits)
 
 
-def _round_quarter(iso: Optional[str]) -> Optional[str]:
-    """Auf die Viertelstunde gerundet, damit der Sensor nicht jede Minute neu aufgezeichnet wird."""
-    if not iso:
+def _steady_hours(raw: Optional[float], previous: Optional[float]) -> Optional[float]:
+    """Auf die Viertelstunde gerundet; der vorige Wert bleibt, solange `raw` weniger als eine Stufe abweicht.
+
+    So läuft der Sensor nicht jede Minute mit und zappelt nicht an der Rundungsgrenze.
+    """
+    if raw is None:
         return None
-    moment = datetime.fromisoformat(iso)
-    minutes = round((moment.minute + moment.second / 60) / 15) * 15
-    return (moment.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutes)).isoformat()
+    if previous is not None and abs(raw - previous) < REACH_STEP_H:
+        return previous
+    return round(round(raw / REACH_STEP_H) * REACH_STEP_H, 2)
 
 
 class TariffPublisher:
@@ -157,12 +171,15 @@ class TariffPublisher:
 
     def __init__(self) -> None:
         self._last: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+        self._reach: Dict[str, Optional[float]] = {}
 
     async def publish(self, ha_client, status: Dict[str, Any], states: Dict[str, Any]) -> int:
         """Schreibt geänderte oder fehlende Sensoren. Liefert die Anzahl Schreibvorgänge. Wirft nie."""
         written = 0
         try:
-            for entity_id, state, attributes in build_states(status):
+            for entity_id, state, attributes in build_states(status, self._reach):
+                if entity_id == REACH_ENTITY_ID:
+                    self._reach = _reach_hours(state, attributes)
                 content = (state, attributes)
                 if self._last.get(entity_id) == content and entity_id in states:
                     continue
@@ -172,3 +189,11 @@ class TariffPublisher:
         except Exception as exc:
             log.warning("Anzeige-Sensoren des dynamischen Strompreises nicht veröffentlicht: %s", exc)
         return written
+
+
+def _reach_hours(state: str, attributes: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    """Die veröffentlichten Stundenwerte als Ausgangspunkt der nächsten Dämpfung."""
+    if not attributes.get("gueltig"):
+        return {}
+    return {"median": float(state), "vorsichtig": attributes.get("vorsichtig_h"),
+            "zuversichtlich": attributes.get("zuversichtlich_h")}

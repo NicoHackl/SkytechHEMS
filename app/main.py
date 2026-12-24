@@ -830,6 +830,8 @@ class HEMSApp:
         try:
             now = datetime.datetime.now(BERLIN)
             age = None if self._last_states_at is None else time.monotonic() - self._last_states_at
+            # Blocklänge der vorigen Auswertung – gegen ein im Minutentakt springendes Ladefenster.
+            previous_block_h = (self.tariff.status.get("kennzahlen") or {}).get("ladeblock_h")
             status = self.tariff.evaluate(self._last_states, age, now)
             pv_details = {key: (value.value_kwh if value is not None and value.valid else None)
                           for key, value in self.tariff.pv_values.items()}
@@ -839,7 +841,7 @@ class HEMSApp:
             status.update(analyse(
                 now, cycle_status=self._last_status, devices=self._tariff_devices, states=self._last_states,
                 price=self.tariff.price, pv=self.tariff.pv_curve, load=self.insight.load_forecast,
-                load_reason=self.insight.load_reason))
+                load_reason=self.insight.load_reason, previous_block_h=previous_block_h))
             status["insight"] = await self.insight.record(
                 now, status, ranks_before=self.ems.ranks_before,
                 energy_between=self.ems.energy_between)
