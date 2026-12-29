@@ -1,0 +1,17 @@
+{
+  "vertrag": 1,
+  "name": "skytech-hems",
+  "typ": "ha-addon",
+  "repo": "NicoHackl/SkytechHEMS",
+  "update": {
+    "art": "ha",
+    "entity": "update.skytech_hems_update"
+  },
+  "ha": {
+    "entitaeten": [
+      "sensor.hems_schnittstelle",
+      "sensor.skytech_hems_flow_status"
+    ],
+    "logFilter": "skytech_hems"
+  }
+}

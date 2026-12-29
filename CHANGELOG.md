@@ -10,6 +10,7 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ### Geändert — 29.12.2026 (Weg nach main)
 
+- `skytech-product.json` beschreibt das Produkt für die Überwachung durch Skytech X: Update-Entität, geprüfte Entitäten und Protokollfilter.
 - Skytech X prüft jeden Stand auf `dev/dev` samt Oberfläche und schiebt grüne nach `dev/main`; nach `main` übernimmt sie nur der Repo-Besitzer. Der Prüf-Workflow auf GitHub und `scripts/ci-fallback.sh` entfallen, die Version erhöht weiter GitHub.
 - Für Nutzer des Add-ons ändert sich nichts.
 
