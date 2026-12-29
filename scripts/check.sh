@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Einzige Befehlsquelle: Tabelle „Befehle“ in AGENTS.md. Wie im CI: Installation, Linting, Tests.
+# Einzige Befehlsquelle: Tabelle „Befehle“ in AGENTS.md. Lokal und in Skytech X: Installation, Linting, Tests.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"

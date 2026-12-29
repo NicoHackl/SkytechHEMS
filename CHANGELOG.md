@@ -8,6 +8,12 @@ um eine Patch-Stelle erhöht (siehe `.github/workflows/bump-version.yaml`).
 
 ## [Unreleased]
 
+### Geändert — 29.12.2026 (Weg nach main)
+
+- `skytech-product.json` beschreibt das Produkt für die Überwachung durch Skytech X: Update-Entität, geprüfte Entitäten und Protokollfilter.
+- Skytech X prüft jeden Stand auf `dev/dev` samt Oberfläche und schiebt grüne nach `dev/main`; nach `main` übernimmt sie nur der Repo-Besitzer. Der Prüf-Workflow auf GitHub und `scripts/ci-fallback.sh` entfallen, die Version erhöht weiter GitHub.
+- Für Nutzer des Add-ons ändert sich nichts.
+
 ### Geändert — 24.12.2026 (Aufzeichnung der Prognose-Sensoren, Ladefenster bei leerem Speicher)
 
 - `sensor.ems_dyn_verbrauch_prognose` zeigt jetzt den Verbrauch für den Rest von heute, dazu „morgen“ mit Band als Attribute. Der Wert ändert sich nur noch mit einer neuen Prognose (stündlich) und zum Tageswechsel. Bisher schrieb der Sensor jede Minute einen neuen Wert (rund 7 100 Einträge je Woche).

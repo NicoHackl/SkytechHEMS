@@ -7,114 +7,50 @@
 
 | Branch | Zweck |
 |---|---|
-| `main` | Freigegebener Stand. **Kein direkter Commit** — nur über den freigegebenen Pull Request. Einzige Ausnahme ist der automatische Patch-Bump von [`bump-version.yaml`](../.github/workflows/bump-version.yaml). |
-| `dev/main` | Geprüfter Zwischenstand. Wird regulär von der CI befüllt; bei Actions-Ausfall ausschließlich über den lokalen Fallback. |
-| `dev/dev` | Arbeitsbranch für KI-Agenten und laufende Entwicklung. Hier wird committet. |
+| `main` | Freigegebener Stand. **Kein direkter Commit** — nur der Repo-Besitzer übernimmt dorthin. |
+| `dev/main` | Mit allen Tests grün geprüfter Stand. Dorthin schiebt nur Skytech X. |
+| `dev/dev` | Arbeitsbranch für KI-Agenten und laufende Entwicklung. Hier wird committet; der Stand kann rot sein. |
 
 ```text
-dev/dev ──push──▶ CI: Prüfung grün? ──ja──▶ dev/main ──Pull Request──▶ main
-                                             (automatisch,          (Freigabe
-                                              regulärer Weg)        durch den User)
+dev/dev ──push──▶ Skytech X: alle Tests grün? ──ja──▶ dev/main ──Freigabe──▶ main
+                                                      (automatisch)        (Repo-Besitzer)
 ```
 
-Die Richtung ist **einseitig**: von `dev/dev` nach `dev/main`, nie zurück. Entsteht auf
-`dev/main` ein Stand, der nicht aus dem Arbeitsbranch stammt, bricht die CI ab, statt zu
-überschreiben.
+## Prüfung und Freigabe
 
-## CI/CD-Ablauf
+GitHub Actions entscheidet nichts: Die Prüfung läuft auf dem Server von Skytech X und verbraucht kein
+Kontingent.
 
-1. Push auf `dev/dev` startet [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml).
-2. Der Job `pruefen` führt `bash scripts/check.sh` aus — Installation, Linting
-   (`.venv/bin/ruff check app tests`) und Tests (`.venv/bin/pytest -q`) aus der Tabelle „Befehle“
-   in `AGENTS.md`, also dieselben Befehle wie lokal (eiserne Regel 15,
-   [test-strategie.md](test-strategie.md)). Parallel baut der Job `frontend` die Oberfläche
-   (`npm ci`, `npm run build`, inklusive Typprüfung) und prüft, dass das eingecheckte Bundle in
-   `app/static/` dem frischen Build entspricht (D-035).
-3. Sind beide Jobs grün, übernimmt der Job `nach-dev-main` den Stand per Fast-Forward nach
-   `dev/main`. Rot → nichts passiert, der Fehler wird im Arbeitsbranch behoben.
-4. Besteht ein Vorhaben aus mehreren Abschnitten, entstehen mehrere Pushes und damit mehrere
-   automatische Übernahmen nach `dev/main`. Das ist gewollt.
-5. Nach der Übernahme **öffnet die CI selbsttätig** den Pull Request `dev/main` → `main` und weist
-   ihn dem Repo-Besitzer zu — aber nur, wenn es neue Commits gibt und noch keiner offen ist. Es gibt
-   also immer **höchstens einen** offenen Pull Request; weitere Pushes aktualisieren ihn. Fehlt die
-   nötige Einstellung (siehe unten), warnt der Lauf, und der Pull Request wird von Hand angelegt:
-   `gh pr create --base main --head dev/main --assignee "$(gh repo view --json owner --jq .owner.login)"`.
-6. **Der User gibt den Pull Request frei.** Ein Agent merged ihn nie. Gemergt wird mit
-   **Merge-Commit** — nicht Squash, nicht Rebase.
-7. Der Merge nach `main` löst [`bump-version.yaml`](../.github/workflows/bump-version.yaml) aus;
-   er hebt die Patch-Stelle in `config.yaml` an und pusht sie direkt auf `main` (siehe
-   [Versionierung](#versionierung)).
+1. Push auf `dev/dev`. Skytech X bemerkt neue Stände selbst, spätestens nach 15 Minuten; sofort
+   geht es mit „Jetzt prüfen“ in Skytech X.
+2. Skytech X führt `bash scripts/check.sh` aus — dieselbe Prüfung wie lokal (eiserne Regel 15,
+   [test-strategie.md](test-strategie.md)).
+3. Grün → der Stand kommt per Fast-Forward nach `dev/main`. Rot → `dev/main` bleibt stehen, der
+   Repo-Besitzer bekommt eine Meldung, und der Fehler wird im Arbeitsbranch behoben.
+4. **Der Repo-Besitzer gibt frei:** mit „Nach main übernehmen“ in Skytech X oder mit einem Merge von
+   `dev/main` auf GitHub. Ein Agent tut das nie. Es entsteht ein **Merge-Commit** — nicht Squash, nicht
+   Rebase —, damit die Historie des zweiten Elternteils erhalten bleibt (ein Release-Job liest daraus,
+   was neu ist).
+5. Danach zieht Skytech X `dev/dev` und `dev/main` auf den Stand von `main` nach, auch wenn ein
+   Release-Job dort die Version erhöht hat. Lokale Klone holen den Stand mit `git pull --ff-only`.
 
-### Einmalig auf GitHub einrichten
+### Eigener Inhalt auf main
 
-Was sich im Repo selbst nicht speichern lässt, richtet der Besitzer einmalig von Hand ein:
+Hat `main` Inhalte, die im Arbeitsbranch fehlen (Version, Changelog, Dependabot), prüft Skytech X das
+zusammengeführte Ergebnis und übernimmt es bei Grün nach `dev/dev` und `dev/main`. Bei einem
+Konflikt passiert nichts: `main` im Arbeitsbranch mergen, den Konflikt dort lösen, pushen; nie rebasen.
+Von `main` gestempelte Werte (Version) bleiben dabei, wie `main` sie hat.
 
-- *Settings → Actions → General → Workflow permissions*: **Read and write permissions** (Schreibrechte
-  für Workflows) — sonst kann `nach-dev-main` nicht nach `dev/main` pushen und `bump-version.yaml`
-  nicht auf `main`.
-- Dort ebenfalls **Allow GitHub Actions to create and approve pull requests** aktivieren — ohne das
-  kann die CI den Pull Request nicht öffnen.
-- Den Branch `dev/dev` auf dem Remote anlegen (erster Push mit `git push -u origin dev/dev`).
+**Vorbeugen:** Zeilen neben Werten, die ein Release-Job ändert (z. B. Kommentare direkt über
+`version:`), im Arbeitsbranch möglichst nicht anfassen.
 
-Einen Schutz von `main` per Ruleset gibt es hier bewusst nicht: `bump-version.yaml` pusht direkt
-auf `main` und würde daran scheitern. Der Schutz besteht aus der Konvention (eiserne Regel 1).
+### Version auf main
 
-### Konflikt im Pull Request
-
-Ein Konflikt entsteht, wenn `dev/main` und `main` dieselbe oder eine **angrenzende** Zeile geändert
-haben — hier typisch in `config.yaml`, deren Patch-Stelle `bump-version.yaml` auf `main` stempelt,
-etwa wenn im Arbeitsbranch `MINOR` oder `MAJOR` von Hand angehoben wird. Auflösen, ohne den Ablauf
-zu beschädigen:
-
-1. `main` nach `dev/main` mergen und den Konflikt dort lösen (Weboberfläche oder lokal). Die
-   Seite von `dev/main` gilt; von `main` gestempelte Werte (Patch-Version) werden nicht übernommen,
-   außer die Version im Arbeitsbranch wäre sonst niedriger als auf `main`.
-2. Pull Request wie gewohnt mergen.
-3. Danach **einmalig** `dev/dev` nachziehen, weil `dev/main` jetzt den Merge-Commit hat
-   und der nächste Push sonst nicht mehr per Fast-Forward übernommen werden kann:
-   `git fetch && git checkout dev/dev && git merge --ff-only origin/dev/main && git push`.
-   Das ist die einzige zulässige Richtung `dev/main` → `dev/dev`; nie rebasen.
-
-**Vorbeugen:** Zeilen neben `version:` in `config.yaml` im Arbeitsbranch möglichst nicht anfassen.
-
-## Lokaler CI-Fallback
-
-Bei aufgebrauchtem Actions-Kontingent oder einer bestätigten Actions-Störung darf nach dem
-Commit und Push auf den Arbeitsbranch der lokale Fallback verwendet werden:
-
-```bash
-scripts/ci-fallback.sh --reason "Actions-Kontingent aufgebraucht"
-```
-
-Mit `--dry-run` läuft dieselbe lokale Prüfung, ohne den Zwischenbranch oder einen Pull Request
-zu verändern. Voraussetzung sind Git, eine angemeldete GitHub CLI (`gh`), ein sauberer Arbeitsbaum
-und alle Voraussetzungen des lokalen Prüfbefehls aus der Teststrategie.
-
-Der Fallback prüft den veröffentlichten Arbeitsstand vollständig über `scripts/check.sh`, liest
-anschließend die Remote-Stände erneut und übernimmt genau den geprüften Commit per Fast-Forward
-nach `dev/main`. Er erstellt keinen Merge-Commit und erzwingt keinen Push. Weicht die Historie ab,
-ändert sich der Arbeitsstand oder schlägt die Prüfung fehl, bricht er ab. Ein noch nicht angelegter
-Zwischenbranch wird angelegt. Nach einem Fehler beim Anlegen des PR kann derselbe Befehl erneut
-laufen; die bereits erfolgte Übernahme wird nicht zurückgesetzt.
-
-**Frontend:** `scripts/check.sh` baut die Oberfläche nicht, der Fallback ersetzt also den CI-Job
-`frontend` nicht. Wurde an `web/` gearbeitet, vor dem Fallback `cd web && npm ci && npm run build`
-ausführen und prüfen, dass `git status` sauber bleibt — sonst fehlt ein Bundle-Commit (D-035).
-Siehe die Projektergänzung zu Regel 15 in [`AGENTS.md`](../AGENTS.md).
-
-Anschließend öffnet er höchstens einen PR `dev/main` → `main` und weist ihn dem Repo-Besitzer zu.
-Ein bestehender PR behält seine Beschreibung und bekommt einen aktualisierten Prüfnachweis mit
-Grund, Zeitpunkt, Prüfbefehl und Commit. Der Nachweis gilt nur für diesen Commit und die tatsächlich
-lokal ausgeführten Prüfungen; zusätzliche CI-Jobs (hier `frontend`) werden damit nicht bestätigt.
-Ein späterer Push erfordert eine erneute Prüfung. Ein grüner GitHub-Status wird nicht vorgetäuscht.
-
-**Reguläre Testfehler sind kein Ausfallgrund.** Fehlende lokale Werkzeuge, fehlgeschlagene Tests
-oder zusätzliche verpflichtende Prüfungen werden behoben, nicht übergangen. Der Repo-Besitzer gibt
-den PR weiterhin selbst als Merge-Commit frei.
-
-**Release:** Der Fallback endet beim PR. Nach dessen Merge kann `bump-version.yaml` wegen desselben
-Kontingents ausstehen; die Patch-Version ist dann noch nicht angehoben. Nach Wiederherstellung von
-Actions den Lauf prüfen und bei Bedarf erneut ausführen.
+Die Freigabe nach `main` löst [`bump-version.yaml`](../.github/workflows/bump-version.yaml) aus: Der Workflow hebt
+die Patch-Stelle in `config.yaml` an und pusht sie auf `main` (siehe [Versionierung](#versionierung)). Er bleibt auf
+GitHub, sonst bietet Home Assistant kein Update an. Skytech X zieht `dev/dev` und `dev/main` danach nach. Unter
+*Settings → Actions → General → Workflow permissions* braucht er **Read and write permissions**. Einen Schutz von
+`main` per Ruleset gibt es bewusst nicht, der Workflow würde daran scheitern.
 
 ## Git-Identität
 
@@ -152,17 +88,17 @@ Der Rumpf ist nur nötig, wenn das „warum" nicht aus der Betreffzeile hervorge
 2. Ändern, Tests (`.venv/bin/pytest -q`) und Linting (`.venv/bin/ruff check app tests`) grün
    bekommen
 3. **Bundle bauen und mitcommitten (D-035):** Wurde an `web/` gearbeitet: `cd web && npm run build`
-   — das erzeugte Bundle in `app/static/` gehört **in denselben Commit**. Die CI bricht sonst mit
-   einem Drift-Fehler ab.
+   — das erzeugte Bundle in `app/static/` gehört **in denselben Commit**. Die Prüfung
+   bricht sonst mit einem Drift-Fehler ab.
 4. [CHANGELOG.md](../CHANGELOG.md) ergänzen
 5. Betroffene `docs/`-Dateien aktualisieren
 6. `git add` gezielt — **nie** `git add -A` ohne vorherige Prüfung von `git status`
-7. Vor dem Push `bash scripts/check.sh` ausführen (dieselben Befehle wie die CI, Regel 15), dann
+7. Vor dem Push `bash scripts/check.sh` ausführen (dieselbe Prüfung wie in Skytech X, Regel 15), dann
    committen und pushen auf `dev/dev` — beim allerersten Push `git push -u origin dev/dev`, danach
    reicht `git push`
 
-Nach dem Push das CI-Ergebnis abwarten (`gh run watch`) und erst danach die nächste Aufgabe
-beginnen. Rot → Regel 15: lokal nachstellen, beheben, erneut pushen.
+Meldet Skytech X den Stand rot, hat das Vorrang vor der nächsten Aufgabe (Regel 15): lokal
+nachstellen, beheben, erneut pushen.
 
 Ein Commit bildet **eine** abgeschlossene Änderung ab. Sammelcommits über mehrere unabhängige
 Themen sind nicht zulässig — sie machen ein späteres `git revert` unmöglich.
@@ -182,8 +118,8 @@ des Add-ons ausschließlich an diesem Feld.
 
 **Die Patch-Stelle hebt der Workflow [`bump-version.yaml`](../.github/workflows/bump-version.yaml)
 bei jedem Merge nach `main` automatisch an** — sie wird nicht von Hand gepflegt. Von Hand angehoben
-werden nur `MINOR` und `MAJOR`. Der Bump-Commit entsteht auf `main` und kommt nicht nach `dev/dev`
-oder `dev/main` zurück; das ist gewollt (siehe [Konflikt im Pull Request](#konflikt-im-pull-request)).
+werden nur `MINOR` und `MAJOR`. Der Bump-Commit entsteht auf `main`; Skytech X zieht ihn nach
+`dev/dev` und `dev/main` nach.
 
 ## Release
 
@@ -191,7 +127,7 @@ oder `dev/main` zurück; das ist gewollt (siehe [Konflikt im Pull Request](#konf
 2. `CHANGELOG.md`: Abschnitt `Unreleased` in die neue Versionsnummer mit Datum (`TT.MM.JJJJ`)
    umbenennen
 3. Commit `chore(release): Version X.Y.Z` auf `dev/dev`, pushen
-4. Der User merged den Freigabe-PR `dev/main` → `main` — der Bump-Workflow erhöht die Patch-Stelle
+4. Der User übernimmt `dev/main` nach `main` — der Bump-Workflow erhöht die Patch-Stelle
    und pusht sie auf `main`
 5. Tag setzen: `git tag -a vX.Y.Z -m "Version X.Y.Z"` und pushen: `git push --tags`
 
@@ -199,10 +135,7 @@ oder `dev/main` zurück; das ist gewollt (siehe [Konflikt im Pull Request](#konf
 
 - Kein `git push --force` auf gemeinsam genutzte Branches
 - Kein Commit direkt auf `main` oder `dev/main` (außer dem automatischen Patch-Bump auf `main`)
-- Kein Merge von `dev/main` zurück in `dev/dev` (außer dem einmaligen Fast-Forward nach einem
-  Konflikt, siehe oben)
-- Kein zweiter Pull Request nach `main`, solange der erste offen ist
-- Kein Pull Request ohne Zuweisung an den Repo-Besitzer (die CI weist ihn beim Öffnen zu)
+- Kein Push nach `dev/main` außer durch Skytech X
 - Kein Squash- oder Rebase-Merge nach `main`
 - Kein Merge nach `main` durch einen Agenten
 - Kein `Co-Authored-By`-Trailer und keine KI-Namensnennung in Commits oder Pull Requests
