@@ -48,7 +48,7 @@ Anlage blockiert.
 | Schreibziel-Prüfung und Write-Fehler je Gerät | fertig | [architektur.md](architektur.md) |
 | Oberfläche als React + TypeScript + Vite mit Design-System | fertig | D-035, D-036 |
 | Hell/Dunkel-Schalter mit gespeicherter Wahl | fertig | [design-system.md](design-system.md) |
-| Frontend-Build und Drift-Check in der CI | fertig | [git-workflow.md](git-workflow.md) |
+| Frontend-Build und Drift-Check in der Prüfung | fertig | [git-workflow.md](git-workflow.md) |
 
 ### M4 — AC-gekoppelte Speicher (1…n)
 

@@ -7,7 +7,6 @@ Tests sichern ab, was ohne die Vorlage prüfbar ist und bei Handarbeit leicht ve
 import json
 import os
 import re
-import subprocess
 from pathlib import Path
 
 import yaml
@@ -35,7 +34,7 @@ def test_agents_has_each_block_exactly_once_in_order():
 
 
 def test_no_unreplaced_placeholders():
-    for rel in ["AGENTS.md", "scripts/ci-fallback.sh", "docs/git-workflow.md"]:
+    for rel in ["AGENTS.md", "docs/git-workflow.md"]:
         assert "{{" not in (ROOT / rel).read_text(encoding="utf-8"), rel
 
 
@@ -51,7 +50,6 @@ def test_project_additions_stay_outside_managed_block():
 def test_commands_table_rows_readable_by_check_script():
     for purpose in ["Abhängigkeiten installieren", "Tests", "Linting / Formatierung"]:
         assert re.search(rf"^\| {re.escape(purpose)} \| `[^`]+` \|$", AGENTS, re.M), purpose
-    assert "| Fallback bei Actions-Ausfall | `scripts/ci-fallback.sh --reason" in AGENTS
 
 
 def test_old_working_branch_is_gone_from_rules_docs_and_ci():
@@ -62,29 +60,18 @@ def test_old_working_branch_is_gone_from_rules_docs_and_ci():
     assert hits == []
 
 
-def test_ci_checks_dev_dev_and_promotes_to_dev_main():
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yaml").read_text(encoding="utf-8"))
+def test_github_only_bumps_the_version():
+    workflows = {p.name for p in (ROOT / ".github" / "workflows").iterdir()}
+    assert workflows == {"bump-version.yaml"}
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "bump-version.yaml").read_text(encoding="utf-8"))
     # PyYAML liest den Schlüssel `on` als True.
-    trigger = workflow[True]
-    assert trigger == {"push": {"branches": ["dev/dev"]}}
-    jobs = workflow["jobs"]
-    assert set(jobs) == {"pruefen", "frontend", "nach-dev-main"}
-    runs = [step.get("run", "") for step in jobs["pruefen"]["steps"]]
-    assert "bash scripts/check.sh" in runs
-    assert not any("pytest" in r or "ruff" in r or "pip install" in r for r in runs)
-    assert sorted(jobs["nach-dev-main"]["needs"]) == ["frontend", "pruefen"]
-    promote = " ".join(step.get("run", "") for step in jobs["nach-dev-main"]["steps"])
-    assert "refs/heads/dev/main" in promote
-    assert "gh pr create" in promote
+    assert workflow[True]["push"]["branches"] == ["main"]
+    assert not (ROOT / "scripts" / "ci-fallback.sh").exists()
 
 
-def test_ci_fallback_is_executable_and_requires_reason():
-    script = ROOT / "scripts" / "ci-fallback.sh"
-    assert os.access(script, os.X_OK)
-    assert 'branch="dev/dev"' in script.read_text(encoding="utf-8")
-    result = subprocess.run([str(script)], cwd=ROOT, capture_output=True, text=True, timeout=30)
-    assert result.returncode == 2
-    assert "Bitte den Ausfallgrund mit --reason angeben." in result.stderr + result.stdout
+def test_check_covers_frontend_bundle():
+    assert re.search(r"^\| Tests \| `.*bash scripts/check-frontend\.sh` \|$", AGENTS, re.M)
+    assert os.access(ROOT / "scripts" / "check-frontend.sh", os.X_OK)
 
 
 def test_license_and_readme_sections():
